@@ -62,19 +62,11 @@ export interface HostingProvider {
 export const LEGAL_ENTITY: LegalEntity = {
   name: "Tauraco",
 
-  // -- Registration --------------------------------------------------------
-  // Identifiers below are taken from the public registry (Annuaire des
-  // Entreprises / INSEE Sirene, SIREN 879 829 646, dirigeant Sega Diarrah).
-  //
-  // `legalForm` and `shareCapital` are the two values that the registry had not
-  // yet reflected when this was written: it still showed "SARL" at a capital of
-  // 100 €, last updated 12/08/2026, while the company has converted to a SAS
-  // with a capital of 100 000 €. They are recorded here from the Kbis.
-  // Re-check them against the registry once the change has propagated — a
-  // legal notice that contradicts the public register is the first thing a
-  // counterparty's diligence flags.
-  legalForm: "SAS",
-  shareCapital: 100_000,
+  // Annuaire des Entreprises (2026-12-03) and BODACC C202601715839
+  // identify the French SARL, its registered office and its RCS in Évry.
+  // The latest sources reviewed do not establish the current share capital.
+  legalForm: "SARL",
+  shareCapital: null,
   siren: "879829646",
   siret: "87982964600014",
   // Corbeil-Essonnes falls under the Tribunal de commerce d'Évry.
@@ -84,11 +76,6 @@ export const LEGAL_ENTITY: LegalEntity = {
 
   country: "France",
   publicationDirector: "Sega Diarrah",
-
-  // TODO(legal): a holding company is being formed. When it is registered and
-  // TaskMatch is transferred to it, the publisher named on every legal page
-  // changes — update this record rather than the pages, and re-issue the
-  // Data Processing Agreements, since the data controller changes with it.
 
   email: {
     legal: "legal@tauraco.ai",
@@ -144,24 +131,11 @@ export function isHostPublished(entity: LegalEntity = LEGAL_ENTITY): boolean {
   return entity.hosts.some((host) => host.name && host.address.length > 0);
 }
 
-/**
- * One-line identification of the publisher, e.g.
- * "Tauraco, SAS au capital de 10 000 €, RCS Paris 123 456 789".
- *
- * Returns just the name while the registration details are outstanding, so the
- * sentence stays true rather than half-filled.
- */
+/** Publisher identity shared by the notice, contract, privacy policy and press kit. */
 export function publisherLine(entity: LegalEntity = LEGAL_ENTITY): string {
-  const parts: string[] = [entity.name];
-  if (entity.legalForm) {
-    parts.push(
-      entity.shareCapital != null
-        ? `${entity.legalForm} au capital de ${formatCapital(entity.shareCapital)}`
-        : entity.legalForm,
-    );
-  }
-  if (entity.rcsCity && entity.siren) {
-    parts.push(`RCS ${entity.rcsCity} ${formatSiren(entity.siren)}`);
+  const parts = [[entity.name, entity.legalForm].filter(Boolean).join(" ")];
+  if (entity.siren) {
+    parts.push(`SIREN ${formatSiren(entity.siren)}`);
   }
   if (entity.country) {
     parts.push(entity.country);
@@ -181,8 +155,4 @@ export function formatSiret(siret: string): string {
   return digits.length === 14
     ? digits.replace(/(\d{3})(\d{3})(\d{3})(\d{5})/, "$1 $2 $3 $4")
     : siret;
-}
-
-function formatCapital(amount: number): string {
-  return `${new Intl.NumberFormat("fr-FR").format(amount)} €`;
 }
