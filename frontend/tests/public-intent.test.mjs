@@ -43,8 +43,11 @@ test("AI project and executor intents preserve the existing role permissions", (
 test("first-touch campaign retains only supported values across public, login and register URLs", () => {
   const { campaignFromQuery } = module.exports;
   assert.equal(typeof campaignFromQuery, "function");
-  const first = campaignFromQuery(new URLSearchParams("utm_source=partner&utm_medium=email&utm_campaign=november&ref=network&token=secret"));
-  assert.deepEqual(first, { utm_source: "partner", utm_medium: "email", utm_campaign: "november", referral: "network" });
+  const first = campaignFromQuery(new URLSearchParams("src=claude-clients-2026-12&utm_source=partner&utm_medium=email&utm_campaign=november&ref=network&token=secret"));
+  assert.deepEqual(first, { src: "claude-clients-2026-12", utm_source: "partner", utm_medium: "email", utm_campaign: "november", referral: "network" });
+  for (const invalid of ["john@example.org", "Name Here", "a/path", "a".repeat(65), "abc\n"]) {
+    assert.deepEqual(campaignFromQuery(new URLSearchParams({ src: invalid })), {});
+  }
   assert.deepEqual(campaignFromQuery(new URLSearchParams("utm_source=https://site.test/?token=abc&utm_term=line%0Abreak")), {});
 });
 

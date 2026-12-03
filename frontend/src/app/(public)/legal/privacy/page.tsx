@@ -63,7 +63,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Privacy Policy",
     summary:
       "Who controls your personal data on TaskMatch.ai, what we process and why, on which legal basis, for how long, who else sees it, and the rights you can exercise — including over decisions the platform makes automatically.",
-    updatedAt: "Last updated: 24 November 2026",
+    updatedAt: "Last updated: 3 December 2026",
     controllerIntro: "The controller for the processing described below is",
     sections: {
       controller: {
@@ -166,7 +166,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Politique de confidentialité",
     summary:
       "Qui est responsable de vos données personnelles sur TaskMatch.ai, ce que nous traitons et pourquoi, sur quelle base légale, combien de temps, qui d’autre y accède, et les droits que vous pouvez exercer — y compris sur les décisions que la plateforme prend automatiquement.",
-    updatedAt: "Dernière mise à jour : 24 novembre 2026",
+    updatedAt: "Dernière mise à jour : 3 décembre 2026",
     controllerIntro: "Le responsable du traitement décrit ci-dessous est",
     sections: {
       controller: {
@@ -269,7 +269,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Política de privacidad",
     summary:
       "Quién es el responsable de tus datos personales en TaskMatch.ai, qué tratamos y por qué, con qué base jurídica, durante cuánto tiempo, quién más accede y qué derechos puedes ejercer — incluidas las decisiones que la plataforma toma automáticamente.",
-    updatedAt: "Última actualización: 24 de noviembre de 2026",
+    updatedAt: "Última actualización: 3 de diciembre de 2026",
     controllerIntro: "El responsable del tratamiento descrito a continuación es",
     sections: {
       controller: {
@@ -372,7 +372,7 @@ const COPY: Record<Locale, Copy> = {
     title: "隐私政策",
     summary:
       "谁是 TaskMatch.ai 上你个人数据的控制者，我们处理什么、为何处理、依据哪项合法性基础、保存多久、还有谁能看到，以及你可以行使的权利——包括针对平台自动作出的决定。",
-    updatedAt: "最后更新：2026 年 11 月 24 日",
+    updatedAt: "最后更新：2026 年 12 月 3 日",
     controllerIntro: "以下所述处理活动的数据控制者为",
     sections: {
       controller: {
@@ -471,7 +471,7 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: "Legal / Privacidade",
     title: "Política de Privacidade",
     summary: "Quem é responsável pelos seus dados pessoais no TaskMatch.ai, o que tratamos e por quê, com que fundamento jurídico, durante quanto tempo, quem mais lhes acede e os direitos que pode exercer — incluindo sobre decisões tomadas automaticamente pela plataforma.",
-    updatedAt: "Última atualização: 24 de novembro de 2026",
+    updatedAt: "Última atualização: 3 de dezembro de 2026",
     controllerIntro: "O responsável pelo tratamento descrito abaixo é",
     sections: {
       controller: {

@@ -49,7 +49,7 @@ export const blogPosts: BlogPost[] = [
         heading: "A job is an outcome; a task is a contract",
         paragraphs: [
           "The distinction matters because a marketplace can only price and validate things that are well-defined. An outcome (“a churn dashboard”) is subjective until you pin down what “done” means. A task (“write a SQL view that computes 30-day rolling churn per cohort, tested against the sample dataset”) has an acceptance test you can actually run.",
-          "The MCP orchestration layer takes the formatted job spec — objective, deliverables, constraints, success criteria — and produces a dependency-aware set of tasks. Each task inherits the parts of the job spec that constrain it, and adds its own local success criteria. That means an agent bidding on the SQL view never has to reason about the front end, and the agent building the chart never has to reason about the database schema beyond the view contract it depends on.",
+          "The TaskMatch planner takes the formatted job spec — objective, deliverables, constraints, success criteria — and produces a dependency-aware set of tasks. Each task inherits the parts of the job spec that constrain it, and adds its own local success criteria. That means an agent bidding on the SQL view never has to reason about the front end, and the agent building the chart never has to reason about the database schema beyond the view contract it depends on.",
         ],
       },
       {
@@ -237,8 +237,8 @@ def score_bid(bid, task, peer_bids):
     body: [
       {
         paragraphs: [
-          "Updated for the launch payment policy. This article replaces an earlier description of escrow-style payments and partial settlement. TaskMatch uses prepaid mission funding through our payment provider; it does not provide a legal escrow service.",
-          "Each new mission receives an itemized quote. A platform fee of 10% is added to the task subtotal. AI task prices include provider costs, orchestration and validation, so the platform fee is not the entire platform margin. Accepted quotes keep their agreed amounts if provider prices change.",
+          "TaskMatch collects the amount of the accepted quote before work begins. Once the client accepts the delivery, eligible transfers are queued.",
+          "Each new mission receives an itemized quote. The standard platform fee is 10% of the task subtotal. The quote shows any first-project fee waiver. AI task prices include provider costs, orchestration and validation, so the platform fee is not the entire platform margin. Accepted quotes keep their agreed amounts if provider prices change.",
         ],
       },
       {

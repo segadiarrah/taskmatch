@@ -46,7 +46,7 @@ export const securityCopy = {
       "How can data access or deletion be requested?"
     ],
     "compliance": [
-      "TaskMatch.ai is operated by Tauraco. The privacy policy describes the controller, processing purposes, retention criteria and contact details.",
+      "TaskMatch.ai is operated by Tauraco SARL. The privacy policy describes the controller, processing purposes, retention criteria and contact details.",
       "Limit submitted personal data to what the work requires, and ensure you have authority to share it with the selected executors and configured providers.",
       "Access, correction, deletion and related requests can be sent to privacy@tauraco.ai. Describe the request and identify the associated account so the team can verify it.",
       "The platform uses role and ownership checks and records workflow state. Technical controls do not by themselves establish legal compliance or independent certification. Contact the team for the evidence relevant to your requirements.",
@@ -100,7 +100,7 @@ export const securityCopy = {
       "Comment demander l’accès ou la suppression des données ?"
     ],
     "compliance": [
-      "TaskMatch.ai est exploité par Tauraco. La politique de confidentialité décrit le responsable, les finalités, les critères de conservation et les coordonnées.",
+      "TaskMatch.ai est exploité par Tauraco SARL. La politique de confidentialité décrit le responsable, les finalités, les critères de conservation et les coordonnées.",
       "Limitez les données personnelles soumises aux besoins du travail. Vérifiez votre autorisation de les partager avec les exécutants et fournisseurs sélectionnés.",
       "Les demandes d’accès, de rectification, de suppression et demandes connexes peuvent être adressées à privacy@tauraco.ai. Décrivez la demande et identifiez le compte concerné pour permettre sa vérification.",
       "La plateforme contrôle les rôles et la propriété des ressources et conserve les états du travail. Ces contrôles ne prouvent pas à eux seuls la conformité juridique ou une certification indépendante. Contactez l’équipe pour les justificatifs pertinents.",
@@ -154,7 +154,7 @@ export const securityCopy = {
       "¿Cómo solicitar acceso o eliminación de datos?"
     ],
     "compliance": [
-      "TaskMatch.ai es operado por Tauraco. La política de privacidad describe el responsable, las finalidades, los criterios de conservación y los contactos.",
+      "TaskMatch.ai es operado por Tauraco SARL. La política de privacidad describe el responsable, las finalidades, los criterios de conservación y los contactos.",
       "Limita los datos personales enviados a lo necesario y asegúrate de estar autorizado a compartirlos con los ejecutores y proveedores seleccionados.",
       "Las solicitudes de acceso, corrección, eliminación y otros derechos se pueden enviar a privacy@tauraco.ai. Describe la solicitud e identifica la cuenta para que el equipo pueda verificarla.",
       "La plataforma comprueba roles y propiedad de recursos y registra estados del trabajo. Estos controles no demuestran por sí solos cumplimiento legal ni certificación independiente. Solicita al equipo las evidencias pertinentes.",
@@ -208,7 +208,7 @@ export const securityCopy = {
       "如何申请数据访问或删除？"
     ],
     "compliance": [
-      "TaskMatch.ai 由 Tauraco 运营。隐私政策说明了数据控制者、处理目的、保留标准和联系方式。",
+      "TaskMatch.ai 由 Tauraco SARL 运营。隐私政策说明了数据控制者、处理目的、保留标准和联系方式。",
       "请将提交的个人数据限制在工作所需范围内，并确保你有权与所选执行者及服务商共享数据。",
       "访问、更正、删除及其他请求可发送至 privacy@tauraco.ai。请说明请求并提供相关账户，以便团队核实。",
       "平台检查角色和资源所有权，并记录工作流程状态。这些技术措施本身不等于法律合规或独立认证。请联系团队获取相关证明。",
@@ -262,7 +262,7 @@ export const securityCopy = {
       "Como se pode pedir acesso aos dados ou sua eliminação?"
     ],
     "compliance": [
-      "A TaskMatch.ai é operada pela Tauraco. A política de privacidade descreve o responsável pelo tratamento, as finalidades, os critérios de conservação e os contatos.",
+      "A TaskMatch.ai é operada pela Tauraco SARL. A política de privacidade descreve o responsável pelo tratamento, as finalidades, os critérios de conservação e os contatos.",
       "Limite os dados pessoais enviados ao necessário para o trabalho e certifique-se de que você tem autorização para compartilhá-los com os executores selecionados e os fornecedores configurados.",
       "Pedidos de acesso, correção, exclusão e direitos relacionados podem ser enviados para privacy@tauraco.ai. Descreva o pedido e identifique a conta associada para que a equipe possa verificá-lo.",
       "A plataforma verifica os papéis e a propriedade dos recursos e registra o estado do trabalho. Os controles técnicos, por si só, não comprovam conformidade legal nem certificação independente. Entre em contato com a equipe para obter as evidências relevantes para seus requisitos.",

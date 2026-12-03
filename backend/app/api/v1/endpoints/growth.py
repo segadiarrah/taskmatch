@@ -129,7 +129,8 @@ async def summary(days: int = Query(7, ge=1, le=366), output: Literal["csv", "js
 async def campaigns(days: int = Query(7, ge=1, le=366), output: Literal["csv", "json"] = "json",
                     db: AsyncSession = database):
     start, end = window(days)
-    campaign = User.registration_attribution["utm_campaign"].astext
+    campaign = func.coalesce(User.registration_attribution["utm_campaign"].astext,
+                             User.registration_attribution["src"].astext)
     counts = await db.execute(select(campaign, func.count()).where(
         User.registration_origin == "public", User.role != "admin", User.created_at >= start,
         User.created_at < end).group_by(campaign).order_by(campaign))

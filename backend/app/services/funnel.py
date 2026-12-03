@@ -15,8 +15,8 @@ WITH matched AS (
     AND (cast(:country as text) IS NULL OR u.registration_attribution->>'country'=:country)
     AND (cast(:intent as text) IS NULL OR u.registration_attribution->>'intent'=:intent)
     AND (cast(:role as text) IS NULL OR u.role=:role)
-    AND (cast(:source as text) IS NULL OR u.registration_attribution->>'utm_source'=:source)
-    AND (cast(:campaign as text) IS NULL OR u.registration_attribution->>'utm_campaign'=:campaign)
+    AND (cast(:source as text) IS NULL OR :source IN (u.registration_attribution->>'src', u.registration_attribution->>'utm_source'))
+    AND (cast(:campaign as text) IS NULL OR COALESCE(u.registration_attribution->>'utm_campaign', u.registration_attribution->>'src')=:campaign)
 ), cohort AS (
   SELECT * FROM matched WHERE account_id IS NULL OR (registration_origin='public' AND role<>'admin')
 )

@@ -16,9 +16,11 @@ from app.core.database import get_db
 from app.core.deps import get_current_active_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.middleware.audit import log_audit
+from app.models.mail import MailOutbox
 from app.models.user import User, UserRole
-from app.services.registration import fixture_access_disabled, public_origin, signup_notification
-from app.schemas.user import Token, UserCreate, UserResponse
+from app.schemas.user import SIGNUP_CONTEXT, Token, UserCreate, UserResponse
+from app.services import measurement
+from app.services.registration import fixture_access_disabled, public_origin, signup_notice_fields
 
 router = APIRouter()
 
@@ -54,7 +56,7 @@ async def register(
         role=UserRole(body.role),
         organization_name=body.organization_name,
         registration_origin=public_origin(body.email),
-        registration_attribution=body.attribution.model_dump(exclude_none=True),
+        registration_attribution=body.attribution.model_dump(include=SIGNUP_CONTEXT, exclude_none=True),
     )
     db.add(user)
     try:
@@ -68,9 +70,10 @@ async def register(
             detail="A user with this email already exists",
         ) from None
     await db.refresh(user)
-    from app.services import measurement
-    await measurement.register(db, request, user)
-    db.add(signup_notification(user))
+    if await measurement.register(db, request, user):
+        user.registration_attribution = body.attribution.model_dump(exclude_none=True)
+    if user.registration_origin == "public":
+        db.add(MailOutbox(id=user.id, kind="signup", payload=signup_notice_fields(user)))
     if contact_transport_available("verify"):
         from app.services.account_email import queue_account_email
         await queue_account_email(db, user, "verify")

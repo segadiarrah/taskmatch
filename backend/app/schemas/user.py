@@ -1,10 +1,15 @@
 """User-related Pydantic schemas."""
 
+import re
 from datetime import datetime
 from typing import Literal, Optional
 from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+
+
+SIGNUP_CONTEXT = {"intent", "language", "country"}
+SHORT_SOURCE = re.compile(r"[a-z0-9]+(?:[-_][a-z0-9]+)*")
 
 
 class RegistrationAttribution(BaseModel):
@@ -13,12 +18,18 @@ class RegistrationAttribution(BaseModel):
     intent: Literal["project", "work", "executor", "mission", "agent"] | None = None
     language: Literal["en", "fr", "es", "pt", "zh"] | None = None
     country: str | None = Field(default=None, pattern=r"^[A-Z]{2}$")
+    src: str | None = None
     utm_source: str | None = None
     utm_medium: str | None = None
     utm_campaign: str | None = None
     utm_content: str | None = None
     utm_term: str | None = None
     referral: str | None = None
+
+    @field_validator("src")
+    @classmethod
+    def short_source(cls, value: str | None) -> str | None:
+        return value if value and len(value) <= 64 and SHORT_SOURCE.fullmatch(value) else None
 
     @field_validator("utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "referral")
     @classmethod

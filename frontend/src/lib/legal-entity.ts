@@ -62,15 +62,11 @@ export interface HostingProvider {
 export const LEGAL_ENTITY: LegalEntity = {
   name: "Tauraco",
 
-  // -- Registration --------------------------------------------------------
-  // Identifiers below are taken from the public registry (Annuaire des
-  // Entreprises / INSEE Sirene, SIREN 879 829 646, dirigeant Sega Diarrah).
-  //
-  // Sirene returned legal category 5499 on 2026-11-24. The last
-  // available registry extract (2025-05-14) gives capital of EUR 100.
-  // Capital is displayed with its documentary date on the notice.
+  // Annuaire des Entreprises (2026-12-03) and BODACC C202601715839
+  // identify the French SARL, its registered office and its RCS in Évry.
+  // The latest sources reviewed do not establish the current share capital.
   legalForm: "SARL",
-  shareCapital: 100,
+  shareCapital: null,
   siren: "879829646",
   siret: "87982964600014",
   // Corbeil-Essonnes falls under the Tribunal de commerce d'Évry.
@@ -80,11 +76,6 @@ export const LEGAL_ENTITY: LegalEntity = {
 
   country: "France",
   publicationDirector: "Sega Diarrah",
-
-  // TODO(legal): a holding company is being formed. When it is registered and
-  // TaskMatch is transferred to it, the publisher named on every legal page
-  // changes — update this record rather than the pages, and re-issue the
-  // Data Processing Agreements, since the data controller changes with it.
 
   email: {
     legal: "legal@tauraco.ai",
@@ -140,17 +131,11 @@ export function isHostPublished(entity: LegalEntity = LEGAL_ENTITY): boolean {
   return entity.hosts.some((host) => host.name && host.address.length > 0);
 }
 
-/**
- * One-line identification of the publisher, e.g.
- * "Tauraco, SAS au capital de 10 000 €, RCS Paris 123 456 789".
- *
- * Returns just the name while the registration details are outstanding, so the
- * sentence stays true rather than half-filled.
- */
+/** Publisher identity shared by the notice, contract, privacy policy and press kit. */
 export function publisherLine(entity: LegalEntity = LEGAL_ENTITY): string {
-  const parts: string[] = [entity.name];
-  if (entity.rcsCity && entity.siren) {
-    parts.push(`RCS ${entity.rcsCity} ${formatSiren(entity.siren)}`);
+  const parts = [[entity.name, entity.legalForm].filter(Boolean).join(" ")];
+  if (entity.siren) {
+    parts.push(`SIREN ${formatSiren(entity.siren)}`);
   }
   if (entity.country) {
     parts.push(entity.country);

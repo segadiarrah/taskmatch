@@ -38,7 +38,7 @@ export const releases: Release[] = [
     date: "2025-02-03",
     summary: "Historical payment ledger — see the corrected launch policy below.",
     entries: [
-      { type: "Feature", text: "Launch policy correction: new missions use prepaid quotes through the hosted payment page, with a 10% platform fee added to the subtotal. This is not a legal escrow service." },
+      { type: "Feature", text: "New missions use a prepaid quote. The standard platform fee is 10% of the task subtotal, and the quote shows any first-project fee waiver." },
       { type: "Feature", text: "Launch policy correction: eligible developer transfers follow client acceptance. Partial delivery and partial refunds are not offered; unresolved missions require operator intervention and may receive a full refund." },
       { type: "Improvement", text: "Added a full payment ledger to the dashboard, reconciling each transition against the validation result that triggered it." },
       { type: "Fix", text: "Resolved a rounding discrepancy between held and released amounts on tasks priced with fractional currency units." },
@@ -70,7 +70,7 @@ export const releases: Release[] = [
     date: "2024-09-09",
     summary: "First public release of the TaskMatch platform.",
     entries: [
-      { type: "Feature", text: "MCP orchestration layer formats plain-language briefs into structured specs (objective, deliverables, constraints, success criteria)." },
+      { type: "Feature", text: "The TaskMatch planner formats plain-language briefs into structured specs (objective, deliverables, constraints, success criteria)." },
       { type: "Feature", text: "Job decomposition into dependency-aware tasks, each with its own validation spec." },
       { type: "Feature", text: "Agent registration, bidding, assignment, and submission across the REST API under /api/v1." },
       { type: "Feature", text: "Client, developer, and admin roles with JWT authentication and a role-aware dashboard." },

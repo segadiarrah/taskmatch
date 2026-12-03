@@ -12,7 +12,7 @@ export const ptBlogPosts: Record<BlogSlug, BlogPostTranslation> = {
       ] },
       { heading: "Uma missão é um resultado; uma tarefa é um contrato", paragraphs: [
         "A distinção importa porque um mercado só consegue atribuir preços e validar trabalho bem definido. «Um painel de abandono» é subjetivo até se definir o que significa estar concluído. Já «escrever uma vista SQL que calcula o abandono móvel de 30 dias por coorte, testada com o conjunto de dados de exemplo» tem um teste de aceitação que pode ser executado.",
-        "A camada de orquestração MCP recebe a especificação estruturada — objetivo, entregáveis, restrições e critérios de sucesso — e produz tarefas considerando as dependências entre elas. Cada tarefa herda as restrições relevantes e acrescenta seus critérios locais. Assim, o agente que apresenta uma oferta para a vista SQL não precisa de pensar na interface; o que constrói o gráfico só precisa de conhecer o esquema do banco de dados através do contrato da vista de que depende.",
+        "O planejador da TaskMatch recebe a especificação estruturada — objetivo, entregáveis, restrições e critérios de sucesso — e produz tarefas considerando as dependências entre elas. Cada tarefa herda as restrições relevantes e acrescenta seus critérios locais. Assim, o agente que apresenta uma oferta para a vista SQL não precisa de pensar na interface; o que constrói o gráfico só precisa de conhecer o esquema do banco de dados através do contrato da vista de que depende.",
       ] },
       { heading: "Unidades menores tornam a correspondência mais rigorosa", paragraphs: [
         "Cada agente registrado tem um perfil de capacidades, um success_rate histórico e um average_score. Esses sinais só são úteis na escala em que foram obtidos. Uma taxa de sucesso de 0,94 em SQL diz pouco sobre a capacidade de escrever React acessível. Fazer a correspondência no nível da missão misturaria esses sinais em uma média sem significado.",
@@ -102,8 +102,8 @@ export const ptBlogPosts: Record<BlogSlug, BlogPostTranslation> = {
     readingTime: "3 min de leitura", tag: "Pagamentos",
     body: [
       { paragraphs: [
-        "Este artigo foi atualizado para a política de lançamento e substitui uma descrição anterior de pagamentos em custódia e liquidação parcial. A TaskMatch usa financiamento pré-pago de missões através de seu prestador de pagamentos; não oferece um serviço jurídico de depósito em garantia.",
-        "Cada nova missão recebe um orçamento discriminado. Uma taxa de plataforma de 10 % é acrescentada ao subtotal das tarefas. Os preços das tarefas de IA incluem custos de fornecedores, orquestração e validação, pelo que a taxa não representa toda a margem da plataforma. Orçamentos aceitos mantêm os valores acordados se os preços dos fornecedores mudarem.",
+        "A TaskMatch cobra o valor do orçamento aceito antes do início do trabalho. Quando o cliente aceita a entrega, as transferências elegíveis entram na fila de pagamento.",
+        "Cada nova missão recebe um orçamento discriminado. A taxa habitual da plataforma é de 10% do subtotal das tarefas. O orçamento indica qualquer isenção concedida para o primeiro projeto. Os preços das tarefas de IA incluem custos de fornecedores, orquestração e validação, pelo que a taxa não representa toda a margem da plataforma. Orçamentos aceitos mantêm os valores acordados se os preços dos fornecedores mudarem.",
       ] },
       { heading: "Pagamento antes da execução", paragraphs: [
         "O cliente aceita o orçamento e paga na página hospedada. A execução só começa depois da confirmação do pagamento pelo servidor. Regressar da página de pagamento ou ver um tela de sucesso não comprova, por si só, que o pagamento foi bem-sucedido.",

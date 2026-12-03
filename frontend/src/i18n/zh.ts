@@ -89,7 +89,7 @@ const zh = {
   "stripe_connect": "支付账户余额转账",
   "platform": "平台收入"
 },
-  publicUi: { "productFacts": ["界面语言", "账户角色", "开源 SDK", "版本化 API"],"selectLanguage": "选择语言", "toggleMenu": "显示菜单", "copy": "复制", "copied": "已复制", "operatedBy": "TaskMatch.ai — 由 Tauraco 运营。", "back": "返回 TaskMatch", "print": "打印", "contents": "目录", "archive": "本文以英文发布。", "archiveHistory": "版本说明以英文发布。", "rightsTitle": "你的数据权利", "rightsBody": "如需访问、更正、删除、迁移数据或更改同意设置，请联系隐私团队。请提供账户邮箱并说明请求内容。", "rightsAction": "联系隐私团队", "linkedIn": "Tauraco 的 LinkedIn 主页", "demo": "流程示例", "brief": "你的需求", "scoring": "可解释的评分", "escrow": "付款账簿", "audit": "审计日志"},
+  publicUi: { "productFacts": ["界面语言", "账户角色", "开源 SDK", "版本化 API"],"selectLanguage": "选择语言", "toggleMenu": "显示菜单", "copy": "复制", "copied": "已复制", "operatedBy": "TaskMatch.ai — 由 Tauraco SARL 运营。", "back": "返回 TaskMatch", "print": "打印", "contents": "目录", "archive": "本文以英文发布。", "archiveHistory": "版本说明以英文发布。", "rightsTitle": "你的数据权利", "rightsBody": "如需访问、更正、删除、迁移数据或更改同意设置，请联系隐私团队。请提供账户邮箱并说明请求内容。", "rightsAction": "联系隐私团队", "linkedIn": "Tauraco 的 LinkedIn 主页", "demo": "流程示例", "brief": "你的需求", "scoring": "可解释的评分", "escrow": "付款账簿", "audit": "审计日志"},
   client: {
     welcome: "\u6b22\u8fce\u56de\u6765\uff0c{name}",
     welcomeFallbackName: "\u4f60",

@@ -8,16 +8,22 @@ from datetime import UTC, datetime, timedelta
 from email import policy
 from email.headerregistry import Address
 from email.message import EmailMessage
+from html import escape
 from pathlib import Path
 import smtplib
 import ssl
 import subprocess
 
 from sqlalchemy import delete, func, select
+from sqlalchemy.orm import lazyload
 
 from app.core.config import settings
 from app.core.database import async_session_factory
 from app.models.mail import MailOutbox
+from app.models.measurement import MeasurementVisitor
+from app.models.user import User
+from app.services.measurement import DAYS as CONSENT_DAYS
+from app.services.registration import private_mail_id, signup_notice_fields
 
 log = logging.getLogger(__name__)
 SIGNUP_TO = "sega@tauraco.ai"
@@ -48,22 +54,22 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
     message = EmailMessage(policy=policy.SMTP)
     from_address = _address(sender)
     message["From"] = Address("TaskMatch", from_address.username, from_address.domain)
-    message["Message-ID"] = f"<{identifier}@{from_address.domain}>"
+    # Signup rows deduplicate on the private account UUID. Use a separate stable
+    # transport identifier so the account UUID never leaves in mail headers.
+    mail_id = private_mail_id("signup-message", identifier) if kind == "signup" else identifier
+    message["Message-ID"] = f"<{mail_id}@{from_address.domain}>"
     if kind == "signup":
-        fields = payload["attribution"] or {}
         message["To"] = SIGNUP_TO
         message["Subject"] = "[TaskMatch] Nouvelle inscription"
         lines = [
-            f"Date : {payload['created_at']}", f"Adresse du compte : {payload['email']}",
-            f"Type de compte : {payload['role']}", f"Intention : {fields.get('intent', 'non renseignée')}",
-            f"Langue : {fields.get('language', 'non renseignée')}",
+            f"Type de compte : {payload['role']}", f"Intention : {payload['intent'] or 'non renseignée'}",
+            f"Langue : {payload['language'] or 'non renseignée'}", f"Pays : {payload['country'] or 'non renseigné'}",
+            f"Source : {payload['source'] or 'non attribuée'}",
+            "Vérification de l’adresse : " + ("confirmée" if payload["verified"] else "en attente"),
         ]
-        for key, label in (("country", "Pays"), ("utm_source", "utm_source"), ("utm_medium", "utm_medium"),
-                           ("utm_campaign", "utm_campaign"), ("utm_content", "utm_content"),
-                           ("utm_term", "utm_term"), ("referral", "Référence")):
-            if fields.get(key):
-                lines.append(f"{label} : {fields[key]}")
         message.set_content("\n".join(lines))
+        message.add_alternative('<html lang="fr"><body>' + "".join(f"<p>{escape(line)}</p>" for line in lines)
+                                + "</body></html>", subtype="html")
     elif kind in {"verify", "reset"}:
         from app.services.account_email import render_account_email
         render_account_email(message, kind, payload)
@@ -161,6 +167,21 @@ async def process_one(factory=async_session_factory, transport=deliver) -> bool:
             return False
         outreach = None
         recipient = None
+        if row.kind == "signup":
+            # Historical rows used the same user key and held raw account details.
+            # Rebuild from current state on each attempt, including after withdrawal.
+            user = await db.get(User, row.id, options=[lazyload("*")])
+            if not user or user.registration_origin != "public" or user.role == "admin":
+                await db.delete(row)
+                return True
+            payload = signup_notice_fields(user)
+            if payload["source"]:
+                consent = await db.scalar(select(MeasurementVisitor.id).where(
+                    MeasurementVisitor.account_id == user.id,
+                    MeasurementVisitor.consented_at > datetime.now(UTC) - timedelta(days=CONSENT_DAYS)))
+                if not consent:
+                    payload["source"] = None
+            row.payload = payload
         if row.kind == "outreach":
             from app.models.growth import GrowthCredential
             from app.models.outreach import OutreachMessage, OutreachRecipient

@@ -41,8 +41,8 @@ const COPY: Record<Locale, Copy> = {
     title: "Terms of Service",
     summary:
       "The terms that govern access to and use of TaskMatch.ai — who may contract, how the marketplace works, payments and transfers, who owns the deliverables, liability, and the law that applies.",
-    updatedAt: "Last updated: 24 September 2026",
-    operatedBy: "TaskMatch.ai is operated by",
+    updatedAt: "Last updated: 3 December 2026",
+    operatedBy: "The TaskMatch operator, your contracting party and the entity that collects payments and issues invoices is",
     sections: {
       acceptance: {
         title: "1. Acceptance and eligibility",
@@ -149,8 +149,8 @@ const COPY: Record<Locale, Copy> = {
     title: "Conditions générales d’utilisation",
     summary:
       "Les conditions qui régissent l’accès à TaskMatch.ai et son utilisation — qui peut contracter, comment fonctionne la place de marché, paiements et transferts, propriété des livrables, responsabilité et droit applicable.",
-    updatedAt: "Dernière mise à jour : 24 septembre 2026",
-    operatedBy: "TaskMatch.ai est exploité par",
+    updatedAt: "Dernière mise à jour : 3 décembre 2026",
+    operatedBy: "L’exploitant de TaskMatch, votre cocontractant et l’entité qui encaisse les paiements et émet les factures est",
     sections: {
       acceptance: {
         title: "1. Acceptation et éligibilité",
@@ -257,8 +257,8 @@ const COPY: Record<Locale, Copy> = {
     title: "Términos del servicio",
     summary:
       "Los términos que rigen el acceso y el uso de TaskMatch.ai — quién puede contratar, cómo funciona el mercado, pagos y transferencias, propiedad de los entregables, responsabilidad y ley aplicable.",
-    updatedAt: "Última actualización: 24 de septiembre de 2026",
-    operatedBy: "TaskMatch.ai está operado por",
+    updatedAt: "Última actualización: 3 de diciembre de 2026",
+    operatedBy: "La entidad que opera TaskMatch, contrata con usted, cobra los pagos y emite las facturas es",
     sections: {
       acceptance: {
         title: "1. Aceptación y elegibilidad",
@@ -365,8 +365,8 @@ const COPY: Record<Locale, Copy> = {
     title: "服务条款",
     summary:
       "规范 TaskMatch.ai 访问与使用的条款——谁可以订立合同、市场如何运作、付款与转账、交付物归属、责任范围以及适用法律。",
-    updatedAt: "最后更新：2026 年 9 月 24 日",
-    operatedBy: "TaskMatch.ai 的运营方为",
+    updatedAt: "最后更新：2026 年 12 月 3 日",
+    operatedBy: "运营 TaskMatch、与您订立合同、收取款项并开具发票的主体为",
     sections: {
       acceptance: {
         title: "1. 接受与资格",
@@ -464,8 +464,8 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: "Legal / Termos",
     title: "Termos de Serviço",
     summary: "Os termos que regem o acesso e a utilização do TaskMatch.ai — quem pode contratar, como funciona a plataforma, pagamentos e transferências, titularidade das entregas, responsabilidade e lei aplicável.",
-    updatedAt: "Última atualização: 24 de setembro de 2026",
-    operatedBy: "O TaskMatch.ai é operado por",
+    updatedAt: "Última atualização: 3 de dezembro de 2026",
+    operatedBy: "A entidade que opera o TaskMatch, celebra o contrato com você, recebe os pagamentos e emite as faturas é",
     sections: {
       acceptance: {
         title: "1. Aceitação e elegibilidade",

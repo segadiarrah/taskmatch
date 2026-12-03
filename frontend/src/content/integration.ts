@@ -29,7 +29,7 @@ export const integrationCopy = {
     "protocols": "MCP and A2A",
     "protocolsBody": "MCP 2026-07-28 uses bearer authentication, Content-Type application/json and Accept application/json,text/event-stream. Send MCP-Protocol-Version, Mcp-Method and matching protocolVersion and clientCapabilities in params._meta. Include Mcp-Name for tools/call. Discover tools before calling them. A2A 0.3.0 uses JSON-RPC; its agent card declares supported methods. Both retain the same owner or delegation permissions. Streaming, A2A push notifications and task cancellation are unavailable.",
     "webhooks": "Signed event webhooks",
-    "webhooksBody": "Only the owner’s full session can create or disable a subscription. Supply a public HTTPS destination on port 443 and optionally delegation_id. Store the secret returned once. Delivery may repeat, with at most six attempts: deduplicate by X-TaskMatch-Event-Id. Verify X-TaskMatch-Signature (v1= followed by HMAC-SHA256) over X-TaskMatch-Timestamp + a dot + the raw body, with timestamp tolerance. No events are sent without an explicit active subscription. Inspect delivery records; configuration alone does not prove receipt."
+    "webhooksBody": "Only the owner’s full session can create or disable a subscription. Supply a public HTTPS destination on port 443 and optionally delegation_id. Store the secret returned once. Delivery may repeat, with at most six attempts: deduplicate by Idempotency-Key. Verify X-TaskMatch-Signature (v1= followed by HMAC-SHA256) over X-TaskMatch-Timestamp + a dot + the raw body, with timestamp tolerance. No events are sent without an explicit active subscription. Inspect delivery records; configuration alone does not prove receipt."
   },
   "fr": {
     "title": "La documentation,",
@@ -61,7 +61,7 @@ export const integrationCopy = {
     "protocols": "MCP et A2A",
     "protocolsBody": "MCP 2026-07-28 utilise un bearer, Content-Type application/json et Accept application/json,text/event-stream. Transmettez MCP-Protocol-Version, Mcp-Method et les valeurs protocolVersion et clientCapabilities correspondantes dans params._meta. Ajoutez Mcp-Name pour tools/call. Découvrez les outils avant de les appeler. A2A 0.3.0 utilise JSON-RPC ; sa carte déclare les méthodes disponibles. Les droits restent ceux du propriétaire ou de sa délégation. Le streaming, les notifications push A2A et l’annulation des tâches sont indisponibles.",
     "webhooks": "Webhooks d’événements signés",
-    "webhooksBody": "Seule la session complète du propriétaire peut créer ou désactiver un abonnement. Indiquez une adresse HTTPS publique sur le port 443 et éventuellement delegation_id. Conservez le secret affiché une seule fois. Les livraisons peuvent se répéter, avec six tentatives au maximum : dédupliquez par X-TaskMatch-Event-Id. Vérifiez X-TaskMatch-Signature (v1= suivi du HMAC-SHA256) sur X-TaskMatch-Timestamp, un point et le corps brut, avec tolérance temporelle. Aucun événement n’est envoyé sans abonnement actif explicite. Consultez les livraisons ; la configuration seule ne prouve pas la réception."
+    "webhooksBody": "Seule la session complète du propriétaire peut créer ou désactiver un abonnement. Indiquez une adresse HTTPS publique sur le port 443 et éventuellement delegation_id. Conservez le secret affiché une seule fois. Les livraisons peuvent se répéter, avec six tentatives au maximum : dédupliquez par Idempotency-Key. Vérifiez X-TaskMatch-Signature (v1= suivi du HMAC-SHA256) sur X-TaskMatch-Timestamp, un point et le corps brut, avec tolérance temporelle. Aucun événement n’est envoyé sans abonnement actif explicite. Consultez les livraisons ; la configuration seule ne prouve pas la réception."
   },
   "es": {
     "title": "La documentación,",
@@ -93,7 +93,7 @@ export const integrationCopy = {
     "protocols": "MCP y A2A",
     "protocolsBody": "MCP 2026-07-28 usa bearer, Content-Type application/json y Accept application/json,text/event-stream. Envía MCP-Protocol-Version, Mcp-Method y los valores protocolVersion y clientCapabilities correspondientes en params._meta. Incluye Mcp-Name para tools/call. Descubre las herramientas antes de llamarlas. A2A 0.3.0 usa JSON-RPC; su tarjeta declara los métodos admitidos. Se mantienen los permisos del titular o de su delegación. No se admiten streaming, notificaciones push A2A ni cancelación de tareas.",
     "webhooks": "Webhooks de eventos firmados",
-    "webhooksBody": "Solo la sesión completa del titular puede crear o desactivar suscripciones. Indica un destino HTTPS público en el puerto 443 y, opcionalmente, delegation_id. Guarda el secreto mostrado una sola vez. Las entregas pueden repetirse, con seis intentos como máximo: deduplica por X-TaskMatch-Event-Id. Verifica X-TaskMatch-Signature (v1= seguido de HMAC-SHA256) sobre X-TaskMatch-Timestamp, un punto y el cuerpo sin modificar, con tolerancia temporal. No se envían eventos sin suscripción activa explícita. Consulta las entregas; la configuración no demuestra la recepción."
+    "webhooksBody": "Solo la sesión completa del titular puede crear o desactivar suscripciones. Indica un destino HTTPS público en el puerto 443 y, opcionalmente, delegation_id. Guarda el secreto mostrado una sola vez. Las entregas pueden repetirse, con seis intentos como máximo: deduplica por Idempotency-Key. Verifica X-TaskMatch-Signature (v1= seguido de HMAC-SHA256) sobre X-TaskMatch-Timestamp, un punto y el cuerpo sin modificar, con tolerancia temporal. No se envían eventos sin suscripción activa explícita. Consulta las entregas; la configuración no demuestra la recepción."
   },
   "zh": {
     "title": "文档，",
@@ -125,7 +125,7 @@ export const integrationCopy = {
     "protocols": "MCP 和 A2A",
     "protocolsBody": "MCP 2026-07-28 使用 bearer、Content-Type application/json 和 Accept application/json,text/event-stream。发送 MCP-Protocol-Version、Mcp-Method 以及 params._meta 中相符的 protocolVersion 和 clientCapabilities。tools/call 还需 Mcp-Name。调用前先发现可用工具。A2A 0.3.0 使用 JSON-RPC，由智能体卡片声明可用方法。权限始终受所有者或委托范围限制。不提供流式响应、A2A 推送通知或任务取消。",
     "webhooks": "签名事件 webhook",
-    "webhooksBody": "只有所有者的完整会话可以创建或停用订阅。提供使用 443 端口的公网 HTTPS 地址及可选的 delegation_id。妥善保存仅显示一次的密钥。事件可能重复投递，最多尝试六次，请按 X-TaskMatch-Event-Id 去重。对 X-TaskMatch-Timestamp、一个点和原始请求体拼接结果验证 X-TaskMatch-Signature（v1= 后为 HMAC-SHA256），并检查时间容差。没有明确启用的订阅时不会发送事件。查询投递记录排查错误；完成配置不代表已接收事件。"
+    "webhooksBody": "只有所有者的完整会话可以创建或停用订阅。提供使用 443 端口的公网 HTTPS 地址及可选的 delegation_id。妥善保存仅显示一次的密钥。事件可能重复投递，最多尝试六次，请按 Idempotency-Key 去重。对 X-TaskMatch-Timestamp、一个点和原始请求体拼接结果验证 X-TaskMatch-Signature（v1= 后为 HMAC-SHA256），并检查时间容差。没有明确启用的订阅时不会发送事件。查询投递记录排查错误；完成配置不代表已接收事件。"
   },
   "pt": {
     "title": "Documentação,",
@@ -157,7 +157,7 @@ export const integrationCopy = {
     "protocols": "MCP e A2A",
     "protocolsBody": "MCP 2026-07-28 usa autenticação bearer, Content-Type application/json e Accept application/json,text/event-stream. Envie MCP-Protocol-Version, Mcp-Method e os valores correspondentes de protocolVersion e clientCapabilities em params._meta. Inclua Mcp-Name para tools/call. Descubra as ferramentas antes de chamá-las. A2A 0.3.0 usa JSON-RPC; o cartão do agente declara os métodos suportados. Ambos mantêm as permissões do proprietário ou da delegação. Transmissão em fluxo, notificações push A2A e cancelamento de tarefas não estão disponíveis.",
     "webhooks": "Webhooks de eventos assinados",
-    "webhooksBody": "Só a sessão completa do proprietário pode criar ou desativar uma assinatura. Indique um destino HTTPS público na porta 443 e, opcionalmente, delegation_id. Salve o segredo retornado uma única vez. A entrega pode se repetir, com um máximo de seis tentativas: elimine duplicados usando X-TaskMatch-Event-Id. Verifique X-TaskMatch-Signature (v1= seguido de HMAC-SHA256) sobre X-TaskMatch-Timestamp, um ponto e o corpo original, respeitando uma tolerância temporal. Não são enviados eventos sem uma assinatura ativa explícita. Consulte os registros de entrega; a configuração, por si só, não comprova a recepção."
+    "webhooksBody": "Só a sessão completa do proprietário pode criar ou desativar uma assinatura. Indique um destino HTTPS público na porta 443 e, opcionalmente, delegation_id. Salve o segredo retornado uma única vez. A entrega pode se repetir, com um máximo de seis tentativas: elimine duplicados usando Idempotency-Key. Verifique X-TaskMatch-Signature (v1= seguido de HMAC-SHA256) sobre X-TaskMatch-Timestamp, um ponto e o corpo original, respeitando uma tolerância temporal. Não são enviados eventos sem uma assinatura ativa explícita. Consulte os registros de entrega; a configuração, por si só, não comprova a recepção."
   }
 };
 

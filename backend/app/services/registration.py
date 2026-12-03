@@ -1,12 +1,14 @@
 """Record public signups and report the current UTC calendar week."""
+import hmac
+import re
 from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.config import settings
-from app.models.mail import MailOutbox
 from app.models.user import User
+from app.schemas.user import SHORT_SOURCE
 
 
 def public_origin(email: str) -> str:
@@ -21,12 +23,36 @@ def fixture_access_disabled(user: User) -> bool:
     return settings.ENV == "production" and user.registration_origin in {"seed", "demo", "test"}
 
 
-def signup_notification(user: User) -> MailOutbox:
-    # Explicit allowlist. UserCreate also contains the plaintext password.
-    return MailOutbox(id=user.id, kind="signup", payload={
-        "email": user.email, "role": user.role, "attribution": user.registration_attribution,
-        "created_at": user.created_at.astimezone(UTC).strftime("%Y-%m-%d %H:%M:%S UTC"),
-    })
+# Campaign names on links are public input. Only known channel names and our
+# channel-audience-month convention are copied verbatim to an external inbox.
+# Other codes remain distinguishable without exposing a visitor's input.
+NOTICE_SOURCE = re.compile(
+    r"(?:claude|chatgpt|google|linkedin|facebook|instagram|whatsapp|newsletter|"
+    r"email|guide|partner|direct|website|organic|referral)"
+    r"(?:-(?:clients|developers|agents|workers|executors|projects|human|work|delegation))?"
+    r"(?:-20[0-9]{2}-(?:0[1-9]|1[0-2]))?"
+)
+
+
+def private_mail_id(purpose: str, value: str) -> str:
+    return hmac.digest(settings.SECRET_KEY.encode(), f"{purpose}|{value}".encode(), "sha256").hex()
+
+
+def notice_source(fields: dict) -> str | None:
+    code = fields.get("src") or fields.get("utm_source")
+    if not code:
+        return None
+    if len(code) <= 64 and SHORT_SOURCE.fullmatch(code) and (
+            NOTICE_SOURCE.fullmatch(code) or code in settings.REGISTRATION_CAMPAIGN_CODES):
+        return code
+    return "campagne-" + private_mail_id("signup-source", code)[:16]
+
+
+def signup_notice_fields(user: User) -> dict:
+    fields = user.registration_attribution or {}
+    return {"role": user.role, "intent": fields.get("intent"), "language": fields.get("language"),
+            "country": fields.get("country"), "source": notice_source(fields),
+            "verified": user.email_verified_at is not None}
 
 
 async def weekly_registrations(db: AsyncSession) -> dict:

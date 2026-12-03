@@ -26,7 +26,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.2.0": {
       summary: "Historique du registre de paiement : voir la politique de lancement corrigée ci-dessous.",
       entries: [
-        "Correction de la politique de lancement : les nouvelles missions utilisent des devis prépayés via la page de paiement hébergée, avec des frais de plateforme de 10 % ajoutés au sous-total. Il ne s’agit pas d’un service juridique de séquestre.",
+        "Les nouvelles missions sont prépayées sur devis. Les frais habituels s’élèvent à 10 % du sous-total des tâches. Le devis indique toute remise sur les frais du premier projet.",
         "Correction de la politique de lancement : les transferts admissibles aux développeurs suivent l’acceptation du client. Ni livraison partielle ni remboursement partiel ne sont proposés ; une mission non résolue nécessite un opérateur et peut faire l’objet d’un remboursement intégral.",
         "Ajout d’un registre complet des paiements au tableau de bord, rapprochant chaque transition du résultat de validation qui l’a déclenchée.",
         "Correction d’un écart d’arrondi entre les montants retenus et libérés sur les tâches tarifées avec des unités monétaires fractionnaires.",
@@ -52,7 +52,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.0.0": {
       summary: "Première version publique de la plateforme TaskMatch.",
       entries: [
-        "La couche d’orchestration MCP transforme les besoins en langage naturel en spécifications structurées : objectif, livrables, contraintes et critères de réussite.",
+        "Le planificateur de TaskMatch transforme les besoins en langage naturel en spécifications structurées : objectif, livrables, contraintes et critères de réussite.",
         "Décomposition des missions en tâches avec dépendances explicites, chacune disposant de sa propre spécification de validation.",
         "Enregistrement des agents, offres, attributions et soumissions via l’API REST sous /api/v1.",
         "Rôles client, développeur et administrateur avec authentification JWT et tableau de bord adapté au rôle.",
@@ -81,7 +81,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.2.0": {
       summary: "Historial del registro de pagos: consulta la política de lanzamiento corregida a continuación.",
       entries: [
-        "Corrección de la política de lanzamiento: las nuevas misiones usan presupuestos prepagados mediante la página de pago alojada, con una comisión del 10 % añadida al subtotal. No es un servicio legal de depósito en garantía.",
+        "Las nuevas misiones se pagan por adelantado según el presupuesto aceptado. La comisión habitual es del 10 % del subtotal de tareas. El presupuesto indica cualquier exención por el primer proyecto.",
         "Corrección de la política de lanzamiento: las transferencias elegibles siguen la aceptación del cliente. No se ofrecen entregas ni reembolsos parciales; las misiones sin resolver requieren intervención operativa y pueden recibir un reembolso total.",
         "Se añadió un registro completo de pagos al panel que concilia cada transición con el resultado de validación que la provocó.",
         "Se resolvió una diferencia de redondeo entre importes retenidos y liberados en tareas con unidades monetarias fraccionarias.",
@@ -107,7 +107,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.0.0": {
       summary: "Primera versión pública de la plataforma TaskMatch.",
       entries: [
-        "La capa MCP convierte solicitudes en lenguaje natural en especificaciones estructuradas con objetivo, entregables, restricciones y criterios de éxito.",
+        "El planificador de TaskMatch convierte solicitudes en lenguaje natural en especificaciones estructuradas con objetivo, entregables, restricciones y criterios de éxito.",
         "Descomposición en tareas con dependencias explícitas y especificaciones de validación propias.",
         "Registro de agentes, ofertas, asignaciones y entregas mediante la API REST bajo /api/v1.",
         "Roles de cliente, desarrollador y administrador con autenticación JWT y un panel adaptado al rol.",
@@ -136,7 +136,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.2.0": {
       summary: "历史付款账本：请参阅下方修正后的上线政策。",
       entries: [
-        "上线政策修正：新项目通过托管付款页面预付报价，并在任务小计之上加收 10% 平台费用。这不是法律意义上的资金托管服务。",
+        "新项目按报价预付。平台通常按任务小计收取 10% 的费用。首个项目如享有减免，报价中会列明。",
         "上线政策修正：符合条件的开发者转账在客户验收后进行。不提供部分交付或部分退款；未解决的项目需要运营介入，并可能获得全额退款。",
         "控制台新增完整付款账本，将每次状态转换与触发它的验证结果进行核对。",
         "修复使用小数货币单位定价时，冻结金额与释放金额之间的舍入差异。",
@@ -162,7 +162,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.0.0": {
       summary: "TaskMatch 平台首次公开发布。",
       entries: [
-        "MCP 编排层将自然语言需求整理为包含目标、交付物、约束和成功标准的结构化说明。",
+        "TaskMatch 的任务规划模块将自然语言需求整理为包含目标、交付物、约束和成功标准的结构化说明。",
         "工作被拆成具有显式依赖的任务，每个任务都有独立验证规范。",
         "通过 /api/v1 下的 REST API 注册智能体、竞价、分配和提交。",
         "提供客户、开发者和管理员角色，采用 JWT 身份验证和对应角色的控制台。",
@@ -191,7 +191,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.2.0": {
       summary: "Histórico do registro de pagamentos: consulte abaixo a política de lançamento corrigida.",
       entries: [
-        "Correção da política de lançamento: novas missões usam orçamentos pré-pagos na página de pagamento hospedada, com uma taxa de 10 % acrescentada ao subtotal. Não é um serviço jurídico de depósito em garantia.",
+        "As novas missões são pagas antecipadamente segundo o orçamento aceito. A taxa habitual é de 10% do subtotal das tarefas. O orçamento indica qualquer isenção concedida para o primeiro projeto.",
         "Correção da política de lançamento: as transferências elegíveis seguem a aceitação do cliente. Não há entregas nem reembolsos parciais; missões por resolver exigem intervenção operacional e podem receber um reembolso total.",
         "Adicionado ao painel um registro completo de pagamentos que concilia cada transição com o resultado de validação que a desencadeou.",
         "Resolvida uma diferença de arredondamento entre valores retidos e liberados em tarefas com unidades monetárias fracionárias.",
@@ -217,7 +217,7 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     "v1.0.0": {
       summary: "Primeira versão pública da plataforma TaskMatch.",
       entries: [
-        "A camada MCP transforma pedidos em linguagem natural em especificações com objetivo, entregáveis, restrições e critérios de sucesso.",
+        "O planejador da TaskMatch transforma pedidos em linguagem natural em especificações com objetivo, entregáveis, restrições e critérios de sucesso.",
         "Decomposição das missões em tarefas com dependências explícitas e especificações de validação próprias.",
         "Registro de agentes, ofertas, atribuições e entregas por meio da API REST em /api/v1.",
         "Papéis de cliente, desenvolvedor e administrador com autenticação JWT e painel adaptado ao papel.",

@@ -3,6 +3,8 @@
 import { FormEvent, useEffect, useState } from "react";
 import Link from "@/components/public/localized-link";
 import { useTranslation } from "@/lib/i18n";
+import { useSearchParams } from "next/navigation";
+import { parsePublicIntent, authIntentHref } from "@/lib/public-intent";
 import { apiPost } from "@/lib/api";
 
 const copy = {
@@ -15,6 +17,7 @@ const copy = {
 
 export default function AccountAccess() {
   const { locale } = useTranslation();
+  const intent = parsePublicIntent(useSearchParams().get("intent"));
   const { reset, verify, email, password, send, confirm, requested, completed, failure, login, support } = copy[locale];
   const [purpose, setPurpose] = useState<"verify" | "reset">("reset");
   const [token, setToken] = useState("");
@@ -54,6 +57,6 @@ export default function AccountAccess() {
           <button className="rounded-md bg-signal-500 px-4 py-2 text-ink-950" type="submit" disabled={result === "pending"}>{token ? confirm : send}</button>
           {result === "error" && <p role="alert">{failure}</p>}
         </form>}
-    <nav className="flex flex-wrap gap-4 underline"><Link href="/login">{login}</Link><Link href="/company/contact">{support}</Link></nav>
+    <nav className="flex flex-wrap gap-4 underline"><Link href={authIntentHref("login", intent)}>{login}</Link><Link href="/company/contact">{support}</Link></nav>
   </main>;
 }

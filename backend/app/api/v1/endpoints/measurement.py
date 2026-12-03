@@ -10,7 +10,7 @@ from sqlalchemy.dialects.postgresql import insert
 from app.api.v1.endpoints.growth import admin, database, export, reporting_scope
 from app.core.config import settings
 from app.core.deps import get_current_active_user
-from app.models.measurement import ReferralLink
+from app.models.measurement import MeasurementVisitor, ReferralLink
 from app.services import funnel, measurement
 
 router = APIRouter()
@@ -67,7 +67,7 @@ async def consent(body: Consent, request: Request, response: Response, db=databa
 async def revoke(request: Request, response: Response, db=database):
     visitor = await measurement.lookup(db, request, lock=True)
     if visitor:
-        await db.delete(visitor)
+        await measurement.remove_visitors(db, MeasurementVisitor.id == visitor.id)
     response.delete_cookie(measurement.COOKIE, path="/api/v1", httponly=True,
                            secure=settings.ENV == "production", samesite="strict")
 

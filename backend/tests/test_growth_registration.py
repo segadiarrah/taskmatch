@@ -2,6 +2,7 @@
 import asyncio
 from datetime import UTC, datetime, timedelta
 
+import pytest
 from sqlalchemy import select, text
 
 from test_lifecycle_integration import market  # noqa: F401
@@ -16,11 +17,14 @@ def account(email, **changes):
 
 async def test_attribution_and_single_outbox_record_survive_duplicate_registration(market):
     fields = dict(intent="work", language="fr", country="ML", utm_source="guide",
+                  src="claude-clients-2026-12", utm_content="Display name", utm_term="campaign detail",
                   utm_medium="email", utm_campaign="launch", referral="partner")
-    body = account("new-owner@real-business.fr", attribution=fields)
-    first = await market.http.post("/auth/register", json=body)
+    body = account("new-owner@real-business.fr", attribution=fields, is_test=True, registration_origin="test")
+    headers = {"X-TaskMatch-Measurement": "allow"}
+    assert (await market.http.post("/measurement/consent", json={"allow": True, "language": "fr"})).status_code == 201
+    first = await market.http.post("/auth/register", json=body, headers=headers)
     assert first.status_code == 201, first.text
-    duplicate = await market.http.post("/auth/register", json=body)
+    duplicate = await market.http.post("/auth/register", json=body, headers=headers)
     assert duplicate.status_code == 409
     async with market.db() as db:
         row = (await db.execute(text(
@@ -29,17 +33,125 @@ async def test_attribution_and_single_outbox_record_survive_duplicate_registrati
         assert row.registration_origin == "public"
         assert row.registration_attribution == fields
         message = (await db.execute(text("SELECT kind, payload, attempts FROM mail_outbox"))).one()
-        assert message.kind == "signup"
-        assert message.attempts == 0
-        assert body["password"] not in str(message.payload)
-        assert body["full_name"] not in str(message.payload)
-        assert "hashed_password" not in str(message.payload)
+        assert message.kind == "signup" and message.attempts == 0
+        assert message.payload == {
+            "role": "client", "intent": "work", "language": "fr", "country": "ML",
+            "source": "claude-clients-2026-12", "verified": False,
+        }
         from app.services.mail_worker import build_message
         mail = build_message(message.kind, message.payload, "team@real-business.fr", first.json()["id"])
         assert mail["To"] == "sega@tauraco.ai"
         assert mail["Subject"] == "[TaskMatch] Nouvelle inscription"
-        for value in [body["email"], "client", "work", "fr", "ML", "guide", "email", "launch", "UTC"]:
-            assert value in mail.get_content()
+        assert first.json()["id"] not in str(mail["Message-ID"])
+        for subtype in ["plain", "html"]:
+            content = mail.get_body((subtype,)).get_content()
+            for value in (body["email"], body["full_name"], body["password"], "campaign detail", "launch", "partner"):
+                assert value not in content
+            for value in ("client", "work", "fr", "ML", fields["src"], "en attente"):
+                assert value in content
+    report = await market.http.get("/admin/growth/funnel", params={"source": fields["src"]}, headers=market.headers["admin"])
+    assert report.json()["events"]["registration_completed"] == 1
+    existing = await market.http.get("/admin/growth/funnel", params={"source": fields["utm_source"]}, headers=market.headers["admin"])
+    assert existing.json()["events"]["registration_completed"] == 1
+    assert (await market.http.delete("/measurement/consent")).status_code == 204
+    async with market.db() as db:
+        data = await db.scalar(text("SELECT registration_attribution FROM users WHERE email=:email"), {"email": body["email"]})
+        assert data == {k: fields[k] for k in ("intent", "language", "country")}
+
+
+async def test_expired_consent_erases_tags_and_pending_campaign_copy(market):
+    from app.models.mail import MailOutbox
+    from app.services.measurement import remove_expired
+
+    fields = {"country": "ML", "language": "fr", "intent": "agent", "src": "newsletter"}
+    await market.http.post("/measurement/consent", json={"allow": True, "language": "fr"})
+    body = account("expired@real-business.fr", attribution=fields)
+    assert (await market.http.post("/auth/register", json=body, headers={"X-TaskMatch-Measurement": "allow"})).status_code == 201
+    async with market.db() as db:
+        await db.execute(text("UPDATE measurement_visitors SET consented_at=now()-interval '367 days'"))
+        await remove_expired(db)
+        remaining = await db.scalar(text("SELECT registration_attribution FROM users WHERE email=:email"), {"email": body["email"]})
+        assert remaining == {"country": "ML", "language": "fr", "intent": "agent"}
+        pending = await db.scalar(select(MailOutbox))
+        assert not pending.payload.get("source")
+
+
+@pytest.mark.parametrize("cookie,header", [(False, False), (False, True), (True, False)])
+async def test_account_keeps_only_voluntary_context_without_active_measurement_consent(market, cookie, header):
+    if cookie:
+        await market.http.post("/measurement/consent", json={"allow": True, "language": "fr"})
+    fields = {"country": "ML", "language": "fr", "intent": "agent", "src": "test", "utm_campaign": "demo"}
+    body = account("sample-owner@real-business.fr", attribution=fields)
+    response = await market.http.post("/auth/register", json=body,
+        headers={"X-TaskMatch-Measurement": "allow"} if header else {})
+    assert response.status_code == 201
+    async with market.db() as db:
+        data = await db.scalar(text("SELECT registration_attribution FROM users WHERE email=:email"), {"email": body["email"]})
+        assert data == {k: fields[k] for k in ("intent", "language", "country")}
+        payload = await db.scalar(text("SELECT payload FROM mail_outbox WHERE kind='signup'"))
+        assert payload["source"] is None
+
+
+async def test_legacy_and_reclassified_signup_alerts_are_filtered_at_delivery(market):
+    from app.models.mail import MailOutbox
+    from app.services.mail_worker import process_one
+
+    for email in ["owner@real-business.fr", "tobeexcluded@real-business.fr", "example@example.org"]:
+        assert (await market.http.post("/auth/register", json=account(email))).status_code == 201
+    async with market.db() as db:
+        queued = (await db.scalars(select(MailOutbox))).all()
+        assert len(queued) == 2
+        for row in queued:
+            row.payload = {"email": "legacy@real-business.fr", "attribution": {"utm_source": "Old Real Name"}}
+        await db.execute(text("UPDATE users SET registration_origin='test' WHERE email='tobeexcluded@real-business.fr'"))
+        # Rows created before the server-side consent guard may contain a tag
+        # on the account even though the browser never opted in.
+        await db.execute(text("""UPDATE users SET registration_attribution=jsonb_build_object('utm_source','guide')
+            WHERE email='owner@real-business.fr'"""))
+        await db.commit()
+    seen = []
+    while await process_one(market.db, lambda kind, payload, identifier: seen.append(payload)):
+        pass
+    assert len(seen) == 1 and "email" not in seen[0] and "Old Real Name" not in str(seen[0])
+    assert seen[0]["source"] is None
+
+
+def test_only_non_personal_campaign_codes_are_readable_in_notification(monkeypatch):
+    from app.core.config import settings
+    from app.schemas.user import RegistrationAttribution
+    from app.services.registration import notice_source
+
+    monkeypatch.setattr(settings, "REGISTRATION_CAMPAIGN_CODES", ["a-reviewed-campaign", "invalid name"])
+    assert notice_source({"src": "a-reviewed-campaign"}) == "a-reviewed-campaign"
+    assert notice_source({"utm_source": "guide"}) == "guide"
+    pseudonym = notice_source({"src": "jane-smith"})
+    assert pseudonym.startswith("campagne-") and "jane" not in pseudonym
+    assert notice_source({"src": "jane-smith"}) == pseudonym
+    assert notice_source({"src": "another-name"}) != pseudonym
+    assert "invalid name" not in notice_source({"utm_source": "invalid name"})
+    for value in ("sample@example.org", "A Name", "/a/path", "abc\n", "a" * 65):
+        assert RegistrationAttribution(src=value).src is None
+
+
+async def test_allowlisted_receipt_account_excluded_from_all_commercial_metrics(market, monkeypatch):
+    from app.core.config import settings
+
+    email = "v3-receipt@real-business.fr"
+    monkeypatch.setattr(settings, "REGISTRATION_TEST_EMAILS", [email])
+    headers = {"X-TaskMatch-Measurement": "allow"}
+    await market.http.post("/measurement/consent", json={"allow": True, "language": "fr"})
+    await market.http.post("/measurement/events", json={"kind": "landing_page_view", "language": "fr"})
+    response = await market.http.post("/auth/register", json=account(email, attribution={"src": "receipt"}), headers=headers)
+    assert response.status_code == 201
+    async with market.db() as db:
+        assert await db.scalar(text("SELECT registration_origin FROM users WHERE email=:email"), {"email": email}) == "test"
+        assert not await db.scalar(text("SELECT count(*) FROM mail_outbox WHERE kind='signup'"))
+    admin = market.headers["admin"]
+    summary = await market.http.get("/admin/growth/summary", headers=admin)
+    assert summary.json()[0]["public_registrations"] == 0
+    assert (await market.http.get("/admin/growth/campaigns", headers=admin)).json() == []
+    funnel = (await market.http.get("/admin/growth/funnel", headers=admin)).json()
+    assert funnel["cohort_visitors"] == 0 and not any(funnel["events"].values())
 
 
 async def test_weekly_public_counts_exclude_seed_demo_test_admin_unknown(market):

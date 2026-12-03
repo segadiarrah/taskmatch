@@ -36,7 +36,7 @@ export function postAuthDestination(role: string, intent: PublicIntent | null): 
 }
 
 const CAMPAIGN_FIELDS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term", "referral"] as const;
-type CampaignField = typeof CAMPAIGN_FIELDS[number];
+type CampaignField = "src" | typeof CAMPAIGN_FIELDS[number];
 export type CampaignTags = Partial<Record<CampaignField, string>>;
 const CAMPAIGN_VALUE = new RegExp("^[\\p{L}\\p{N} ._-]+$", "u");
 const CAMPAIGN_STORAGE = "taskmatch_signup_campaign";
@@ -46,6 +46,10 @@ let lastIntent: PublicIntent | null = null;
 
 export function campaignFromQuery(params: URLSearchParams): CampaignTags {
   const result: CampaignTags = {};
+  const source = params.get("src");
+  if (source && source.length <= 64 && /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(source)) {
+    result.src = source;
+  }
   for (const field of CAMPAIGN_FIELDS) {
     const raw = params.get(field) ?? (field === "referral" ? params.get("ref") : null);
     const value = raw?.trim();

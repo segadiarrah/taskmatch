@@ -96,6 +96,8 @@ class Settings(BaseSettings):
     TASKMATCH_MAIL_ENABLED: bool = False
     TASKMATCH_OPERATOR_FROM: str | None = None  # Internal notices to the monitored operator only.
     REGISTRATION_TEST_EMAILS: list[str] = Field(default_factory=list)
+    # Additional operator-approved, non-personal campaign codes for signup email.
+    REGISTRATION_CAMPAIGN_CODES: list[str] = Field(default_factory=list)
     CONTACT_TO: str = "sega@tauraco.ai"
 
     HUMAN_TASKS_ENABLED: bool = False

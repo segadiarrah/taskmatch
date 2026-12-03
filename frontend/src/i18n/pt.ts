@@ -92,7 +92,7 @@ const pt = {
     "toggleMenu": "Abrir ou fechar menu",
     "copy": "Copiar",
     "copied": "Copiado",
-    "operatedBy": "TaskMatch.ai — operado pela Tauraco.",
+    "operatedBy": "TaskMatch.ai — operado pela Tauraco SARL.",
     "back": "Voltar ao TaskMatch",
     "print": "Imprimir",
     "contents": "Conteúdo",

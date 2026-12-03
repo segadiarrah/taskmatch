@@ -21,7 +21,10 @@ export function MeasurementPreferences() {
     try {
       // Preference withdrawal immediately stops browser events, including if the
       // network fails. Keep the controls open so erasure can be retried.
-      if (!enable) localStorage.setItem(ANALYTICS_PREFERENCE, "deny");
+      if (!enable) {
+        localStorage.setItem(ANALYTICS_PREFERENCE, "deny");
+        captureCampaign();
+      }
       const code = localStorage.getItem("auth_token") ? null : new URLSearchParams(window.location.search).get("ref");
       const response = await fetch(`${API_BASE_URL}/v1/measurement/consent`, enable ? {
         method: "POST", headers: { "Content-Type": "application/json" },
