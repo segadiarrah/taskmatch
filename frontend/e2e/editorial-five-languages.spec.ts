@@ -91,7 +91,10 @@ test("editorial catalogue preserves every section, identifier and runnable examp
     });
     const releases = changelog.getReleases(locale);
     const originalReleases = changelog.getReleases("en");
-    expect(releases).toHaveLength(6);
+    expect(releases[0]).toMatchObject({ version: "2026.12.08.1", date: "2026-12-08" });
+    expect(releases[0].entries).toHaveLength(3);
+    expect(releases[1]).toMatchObject({ version: "2026.12.03.1", date: "2026-12-03" });
+    expect(releases).toHaveLength(8);
     expect(shape(releases)).toEqual(shape(originalReleases));
     releases.forEach((release, index) => {
       const original = originalReleases[index];
@@ -169,10 +172,24 @@ for (const locale of locales) {
     }
     const integration = contentModule("src/content/integration.ts").integrationCopy as Record<Locale, Record<string, string>>;
     await page.goto("/resources/documentation");
-    await expect(page.getByText(integration[locale].jobsBody, { exact: true })).toBeVisible();
+    const docs = integration[locale];
+    await expect(page.getByText(docs.jobsBody, { exact: true })).toBeVisible();
+    await expect(page.getByText(docs.emailBody, { exact: true })).toBeVisible();
+    await expect(page.getByText(docs.attributionBody, { exact: true })).toBeVisible();
+    for (const intent of ["project", "work", "executor"]) {
+      await expect(page.locator(`#getting-started a[href*="intent=${intent}"]`)).toBeVisible();
+      await expect(page.getByText(docs[intent + "Body"], { exact: true })).toBeVisible();
+    }
     await page.goto("/resources/api-reference");
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(integration[locale].apiTitle);
-    await expect(page.getByText(integration[locale].authBody, { exact: true })).toBeVisible();
+    await expect(page.getByText(docs.authBody, { exact: true })).toBeVisible();
+    await expect(page.locator("#email code")).toContainText("GET /api/v1/auth/account-email/availability");
+    await expect(page.locator("#email code")).toContainText("503");
+    const index = await page.request.get(`/llms.txt?lang=${locale}`);
+    expect(index.headers()["content-language"]).toBe(locale);
+    const indexText = await index.text();
+    expect(indexText).toContain(`[${docs.email}]`);
+    expect(indexText).toContain(`/resources/documentation?lang=${locale}#getting-started`);
     await page.goto("/resources/sdk");
     const sdkTitles = { en: "The SDKs are here.", fr: "Les SDK sont là.", es: "Los SDK ya están aquí.", zh: "SDK 已经上线。", pt: "Os SDK chegaram." };
     await expect(page.getByRole("heading", { level: 1 })).toContainText(sdkTitles[locale]);

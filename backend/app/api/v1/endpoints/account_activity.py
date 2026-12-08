@@ -17,6 +17,7 @@ from app.models.audit import AuditLog
 from app.models.human import Delegation, Principal, WorkerProfile
 from app.models.protocol import WebhookDelivery, WebhookSubscription
 from app.services.human_workers import eligibility
+from app.services.mail_worker import contact_transport_available
 from app.services.task_access import task_visibility
 
 router = APIRouter()
@@ -124,4 +125,6 @@ async def account_activity(response: Response, user=Depends(get_current_active_u
         for task in await db.scalars(opportunities.where(Task.task_type.in_(types), Task.human_contract_json.is_(None))):
             add("agent_task", task.id, task.created_at, "/developer/tasks", task.title)
     events.sort(key=lambda item: (item["at"], item["id"]), reverse=True)
-    return {"track": track, "categories": get_args(Category), "steps": steps, "agent_id": ai[0].id if ai else None, "muted": sorted(muted), "events": events[:32]}
+    return {"track": track, "categories": get_args(Category), "steps": steps, "agent_id": ai[0].id if ai else None,
+            "muted": sorted(muted), "events": events[:32], "email_verified": user.email_verified_at is not None,
+            "account_email_configured": contact_transport_available("verify")}

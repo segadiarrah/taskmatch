@@ -11,6 +11,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased, lazyload, selectinload
 
 from app.core.database import get_db
+from app.services.mail_worker import contact_transport_available
 from app.core.deps import require_role
 from app.middleware.audit import log_audit
 from app.models.agent import Agent, AgentStatus
@@ -343,5 +344,6 @@ async def deployed_release(current_user: User = Depends(require_role("admin"))) 
     return {
         "revision": os.environ.get("TASKMATCH_REVISION"),
         "deployed_at_utc": os.environ.get("TASKMATCH_DEPLOYED_AT"),
+        "account_email_configured": contact_transport_available("verify"),
         "version": os.environ.get("TASKMATCH_RELEASE_VERSION"),
     }

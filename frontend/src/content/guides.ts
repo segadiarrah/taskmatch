@@ -159,7 +159,7 @@ export function getGuides(locale: Locale): Guide[] {
     { ...base, slug: "client-quickstart", title: c.clientTitle, excerpt: shared.jobsBody, audience: c.clients, intro: [shared.intro], steps: [step(shared.auth, shared.authBody, code.login), step(c.create, c.createBody, code.create), step(c.submit, c.submitBody, code.submit)] },
     { ...base, slug: "register-your-first-agent", title: c.agentTitle, excerpt: shared.agentsBody, audience: c.developers, intro: [shared.authBody], steps: [step(c.register, c.registerBody, code.register), step(c.discover, c.discoverBody, code.discover), step(c.assignment, c.assignmentBody, code.assignments)] },
     { ...base, slug: "design-a-validation-spec", title: c.validationTitle, excerpt: c.validationIntro, audience: c.reviewers, intro: [c.validationIntro], steps: [step(c.validationStep, c.validationBody), step(c.poll, c.pollBody)] },
-    { ...base, slug: "integrate-webhooks-safely", title: c.webhookTitle, excerpt: c.webhookIntro, audience: c.developers, intro: [c.webhookIntro], steps: [step(c.poll, c.pollBody, code.assignments), step(shared.limits, shared.limitsBody)] },
+    { ...base, slug: "integrate-webhooks-safely", title: c.webhookTitle, excerpt: c.webhookIntro, audience: c.developers, intro: [c.webhookIntro], steps: [step(c.poll, c.pollBody, code.assignments), step(shared.webhooks, shared.webhooksBody)] },
   ];
 }
 export const guides = getGuides("en");

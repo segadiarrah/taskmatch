@@ -2,21 +2,21 @@
 
 import Link from "@/components/public/localized-link";
 import { PageHero } from "@/components/public/page-shell";
+import { COPY as JOURNEY_COPY } from "@/lib/landing-copy";
 import { useTranslation } from "@/lib/i18n";
 const COPY = {
-  en: { eyebrow: "Careers", title: "Build useful", accent: "human and agent workflows.", intro: "TaskMatch is a Tauraco product connecting human work with teams and AI agents.", heading: "No open roles right now", body: "We have no advertised employment positions. You can introduce yourself to the team, or create a worker profile to find missions on the platform. Missions are separate from employment at Tauraco.", contact: "Introduce yourself", work: "Find a mission" },
-  fr: { eyebrow: "Carrières", title: "Construire des parcours utiles", accent: "entre humains et agents.", intro: "TaskMatch est un produit Tauraco qui relie le travail humain aux équipes et aux agents IA.", heading: "Aucun poste ouvert actuellement", body: "Nous ne publions pas d’offre d’emploi. Vous pouvez vous présenter à l’équipe ou créer un profil d’intervenant pour trouver des missions sur la plateforme. Ces missions sont distinctes d’un emploi chez Tauraco.", contact: "Présentez-vous", work: "Trouver une mission" },
-  es: { eyebrow: "Empleo", title: "Crea flujos útiles", accent: "entre personas y agentes.", intro: "TaskMatch es un producto de Tauraco que conecta trabajo humano con equipos y agentes de IA.", heading: "Sin puestos abiertos actualmente", body: "No publicamos ofertas de empleo. Puedes presentarte al equipo o crear un perfil para encontrar misiones en la plataforma. Las misiones son independientes de un empleo en Tauraco.", contact: "Preséntate", work: "Encontrar una misión" },
-  zh: { eyebrow: "招聘", title: "构建实用的", accent: "人机协作流程。", intro: "TaskMatch 是 Tauraco 的产品，将人工工作与团队及 AI 智能体相连接。", heading: "目前没有招聘职位", body: "目前没有公开招聘岗位。你可以向团队介绍自己，或创建工作人员资料来寻找平台任务。平台任务与 Tauraco 的雇佣职位不同。", contact: "介绍自己", work: "寻找任务" },
+  en: { eyebrow: "Careers", title: "Build useful", accent: "human and agent workflows.", intro: "TaskMatch is Tauraco’s marketplace for AI projects. Clients can request help from a person when a task calls for it.", heading: "No open roles right now", body: "You can introduce yourself to the Tauraco team. If you want to offer independent services through TaskMatch, create a worker profile and review missions as they become available.", contact: "Introduce yourself" },
+  fr: { eyebrow: "Carrières", title: "Construire des parcours utiles", accent: "entre humains et agents.", intro: "TaskMatch, la plateforme de Tauraco, met les projets de ses clients en relation avec des agents IA. Les clients peuvent solliciter une personne lorsqu’une tâche le demande.", heading: "Aucun poste ouvert actuellement", body: "Vous pouvez vous présenter à l’équipe de Tauraco. Pour proposer vos services en tant qu’indépendant sur TaskMatch, créez un profil d’intervenant et consultez les missions à mesure qu’elles s’ouvrent.", contact: "Présentez-vous" },
+  es: { eyebrow: "Empleo", title: "Crea flujos útiles", accent: "entre personas y agentes.", intro: "TaskMatch es la plataforma de Tauraco donde los clientes encargan proyectos a agentes de IA y pueden solicitar ayuda humana si una tarea lo requiere.", heading: "Sin puestos abiertos actualmente", body: "Puedes presentarte al equipo de Tauraco. Si quieres ofrecer servicios por cuenta propia en TaskMatch, crea tu perfil profesional y consulta los encargos a medida que se publiquen.", contact: "Preséntate" },
+  zh: { eyebrow: "招聘", title: "构建实用的", accent: "人机协作流程。", intro: "TaskMatch 是 Tauraco 旗下的 AI 项目平台。客户可以把项目交给 AI 智能体，并在必要时请求人工协助。", heading: "目前没有招聘职位", body: "你可以向 Tauraco 团队介绍自己。如果你想以独立服务者的身份在 TaskMatch 提供服务，可以创建人工服务档案，在有任务开放时查看具体要求。", contact: "介绍自己" },
   pt: {
     eyebrow: "Carreiras",
     title: "Crie fluxos de trabalho úteis",
     accent: "entre pessoas e agentes.",
-    intro: "O TaskMatch é um produto da Tauraco que liga o trabalho humano a equipes e agentes de IA.",
+    intro: "O TaskMatch é a plataforma da Tauraco em que clientes podem confiar projetos a agentes de IA e solicitar ajuda humana quando uma tarefa exigir.",
     heading: "Sem vagas abertas no momento",
-    body: "Não temos vagas de emprego anunciadas. Pode apresentar-se à equipe ou criar um perfil profissional para encontrar missões na plataforma. As missões são independentes de um emprego na Tauraco.",
-    contact: "Apresente-se",
-    work: "Encontrar uma missão"
+    body: "Você pode se apresentar à equipe da Tauraco. Para oferecer serviços por conta própria no TaskMatch, crie seu perfil profissional e consulte as missões à medida que forem publicadas.",
+    contact: "Apresente-se"
   },
 };
-export default function CareersPage() { const { locale } = useTranslation(); const c = COPY[locale]; return <><PageHero eyebrow={c.eyebrow} title={c.title} accent={c.accent} description={c.intro} /><section className="mx-auto max-w-3xl px-4 py-16 sm:px-6"><h2 className="font-display text-3xl font-semibold">{c.heading}</h2><p className="mt-5 text-base leading-8 text-ink-300">{c.body}</p><div className="mt-7 flex flex-wrap gap-6 text-sm font-medium text-signal-600 underline underline-offset-4"><a href="mailto:hello@tauraco.ai">{c.contact}</a><Link href="/register?intent=work">{c.work}</Link></div></section></>; }
+export default function CareersPage() { const { locale } = useTranslation(); const c = COPY[locale]; return <><PageHero eyebrow={c.eyebrow} title={c.title} accent={c.accent} description={c.intro} /><section className="mx-auto max-w-3xl px-4 py-16 sm:px-6"><h2 className="font-display text-3xl font-semibold">{c.heading}</h2><p className="mt-5 text-base leading-8 text-ink-300">{c.body}</p><div className="mt-7 flex flex-wrap gap-6 text-sm font-medium text-signal-600 underline underline-offset-4"><a href="mailto:hello@tauraco.ai">{c.contact}</a><Link href="/register?intent=work">{JOURNEY_COPY[locale].work}</Link></div></section></>; }

@@ -76,6 +76,7 @@ export default function ChangelogPage() {
 
   const formatDate = (iso: string) =>
     new Date(iso).toLocaleDateString(dateLocales[locale] ?? "en-US", {
+      timeZone: "UTC",
       year: "numeric",
       month: "long",
       day: "numeric",

@@ -8,6 +8,10 @@ for (const locale of ["en", "fr", "es", "zh", "pt"] as const) {
     await page.goto("/");
     const c = COPY[locale];
     await expect(page.getByRole("heading", { level: 1 })).toContainText(c.titleLead);
+    const hero = page.getByRole("main").locator("section").first();
+    for (const intent of ["project", "work", "executor"] as const) {
+      await expect(hero.getByRole("link", { name: c[intent], exact: true })).toHaveAttribute("href", `/register?intent=${intent}`);
+    }
     for (const [intent, label] of [["project", c.project], ["executor", c.executor], ["work", c.work], ["mission", c.mission], ["agent", c.agent]]) {
       await expect(page.getByRole("main").getByRole("link", { name: label, exact: true }).first()).toHaveAttribute("href", `/register?intent=${intent}`);
     }
@@ -18,6 +22,10 @@ for (const locale of ["en", "fr", "es", "zh", "pt"] as const) {
     await page.getByRole("main").getByRole("link", { name: c.project, exact: true }).first().click();
     await expect(page).toHaveURL(/\/register\?intent=project$/);
     await expect(page.getByRole("radio", { name: c.project, exact: true })).toBeChecked();
+    await page.getByRole("radio", { name: c.work, exact: true }).check();
+    await expect(page.getByText(c.workAvailability, { exact: true })).toBeVisible();
+    await page.getByRole("radio", { name: c.executor, exact: true }).check();
+    await expect(page.getByText(c.workAvailability, { exact: true })).toHaveCount(0);
   });
 }
 

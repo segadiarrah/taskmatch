@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 import { DataLoadError } from "@/components/dashboard/data-load-error";
 import { apiGet } from "@/lib/api";
 import { WeeklyRegistrations, type WeeklyRegistrationCounts } from "@/components/dashboard/weekly-registrations";
+import { DeployedRelease } from "@/components/dashboard/deployed-release";
 import { AdminDashboardActions } from "@/components/dashboard/dashboard-actions";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -193,6 +194,7 @@ export default function AdminOverviewPage() {
       <div>
         <h1 className="font-display text-3xl font-medium tracking-tight text-ink-50">{a("Mission Control")}</h1>
         <p className="mt-1 text-sm text-muted-foreground">{a("Real-time overview of your TaskMatch platform operations.")}</p>
+        <DeployedRelease />
       </div>
 
       <AdminDashboardActions />

@@ -83,3 +83,21 @@ def test_account_email_readable_after_mime_transport(language, purpose):
     assert target.path == "/account-access"
     assert parse_qs(target.query) == {"lang": [language], "action": [purpose], "intent": ["work"]}
     assert target.fragment.startswith(payload["id"] + ".")
+
+
+@pytest.mark.parametrize("enabled", [False, True])
+async def test_public_account_email_availability_matches_admin_and_request(market, monkeypatch, enabled):
+    monkeypatch.setattr(settings, "TASKMATCH_MAIL_ENABLED", enabled)
+    monkeypatch.setattr(settings, "SMTP_HOST", "localhost")
+    monkeypatch.setattr(settings, "SMTP_FROM", "fixture@taskmatch.ai")
+    availability = await market.http.get("/auth/account-email/availability")
+    assert availability.status_code == 200 and availability.json() == {"available": enabled}
+    assert availability.headers["cache-control"] == "no-store"
+    request = await market.http.post("/auth/account-email/request", json={"email": "unused@example.org", "purpose": "reset"})
+    assert request.status_code == (202 if enabled else 503)
+    release = await market.http.get("/admin/release", headers=market.headers["admin"])
+    assert release.json()["account_email_configured"] is enabled
+    assert (await market.http.get("/admin/release", headers=market.headers["owner"])).status_code == 403
+    activity = await market.http.get("/account/activity", headers=market.headers["owner"])
+    assert activity.json()["email_verified"] is False
+    assert activity.json()["account_email_configured"] is enabled

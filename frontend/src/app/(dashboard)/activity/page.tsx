@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { Check, Circle } from "lucide-react";
 import { apiGet, apiPut } from "@/lib/api";
+import { accountEmailCopy } from "@/lib/account-email-copy";
+import { parsePublicIntent } from "@/lib/public-intent";
 import { activityCopy } from "@/lib/activity-copy";
 import { useTranslation } from "@/lib/i18n";
 import { formatStatus } from "@/lib/utils";
@@ -12,6 +14,7 @@ import { Input } from "@/components/ui/input";
 
 type Category = "signup" | "profile" | "mission" | "agent_task" | "application" | "assignment" | "delivery" | "validation" | "payment" | "connection";
 interface Activity {
+  email_verified?: boolean; account_email_configured?: boolean;
   track: string; categories: Category[]; steps: Record<string, boolean>; agent_id: string | null; muted: Category[];
   events: { id: string; category: Category; at: string; state: string; href: string; title: string }[];
 }
@@ -86,12 +89,21 @@ export default function ActivityPage() {
     } catch { setFailed(true); }
     finally { setBusy(false); }
   }
+  const mail = accountEmailCopy[locale];
+  const intent = parsePublicIntent(data?.track);
   const timestamp = new Intl.DateTimeFormat(locale, { dateStyle: "medium", timeStyle: "short" });
   return <div className="mx-auto max-w-4xl space-y-6">
     <h1 className="font-display text-3xl font-semibold">{c.title}</h1>
     {failed && <div role="alert">{c.error} <Button onClick={load} variant="outline">{c.retry}</Button></div>}
     {!data && !failed && <p role="status">{c.load}</p>}
     {data && <>
+      {typeof data.email_verified === "boolean" && <section className="rounded-lg border border-ink-700 p-5 space-y-2">
+        <h2 className="font-display text-xl font-semibold">{mail.email}</h2>
+        <p>{data.email_verified ? mail.verified : mail.unverified}</p>
+        {!data.email_verified && (data.account_email_configured === false
+          ? <p className="text-sm">{mail.unavailable} <Link className="underline" href={`/company/contact?lang=${locale}`}>{mail.support}</Link></p>
+          : <Link className="underline" href={`/account-access?action=verify&lang=${locale}${intent ? "&intent=" + intent : ""}`}>{mail.verify}</Link>)}
+      </section>}
       <Activation data={data} c={c} />
       <section className="rounded-lg border border-ink-700 p-5"><h2 className="font-display text-xl font-semibold">{c.feed}</h2>
         {data.events.length ? <ul className="mt-3 divide-y divide-ink-700">{data.events.map(event => <li key={event.id} className="py-3">

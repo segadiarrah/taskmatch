@@ -279,6 +279,7 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
       <div className="mb-6 text-center">
         <h1 className="font-display text-3xl font-medium text-ink-50">{selectedIntent ? journey[selectedIntent] : c.title}</h1>
         <p className="mt-1.5 text-sm text-ink-400">{selectedIntent ? c.title : c.subtitle}</p>
+        {intent === "work" && <p className="mt-3 text-sm leading-6 text-ink-300">{journey.workAvailability}</p>}
       </div>
 
       {error && (

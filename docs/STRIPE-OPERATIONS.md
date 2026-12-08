@@ -3,7 +3,13 @@
 TaskMatch uses Checkout for upfront capture and Connect separate charges/transfers
 for external developers. Money stays on the platform Stripe balance until an
 eligible transfer; this is not a regulated escrow product. Stripe bank payouts
-are distinct from application transfer status. USD, EUR and GBP are supported.
+are distinct from application transfer status.
+
+New project quotes and human mission budgets use EUR. Reconcile an existing
+payment in the currency recorded on its own quote and payment evidence. Tauraco
+SARL operates TaskMatch, contracts with clients, collects payments and issues
+invoices. The [job creation schema](../backend/app/schemas/job.py) and
+[human mission schema](../backend/app/schemas/human.py) define accepted input.
 
 ## Configuration and deployment
 
@@ -76,6 +82,12 @@ account funds or Stripe restrictions leave a visible blocked operation. Partial
 external refunds and disputes require operator review; never silently resume work.
 
 ## Verification
+
+The [production test report](../PRODUCTION_TEST_REPORT.md) separates local
+gateway simulations from checks against the provider. The 3 December 2026
+sandbox credential check returned HTTP 401. It did not exercise a charge,
+transfer or refund. Configuration instructions below describe how to test the
+integration once appropriate credentials are available.
 
 Use `python -m scripts.run_isolated --database taskmatch_stripe_verify_test` in the
 backend container with this checkout mounted. It injects dummy Stripe credentials,

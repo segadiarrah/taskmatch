@@ -9,6 +9,8 @@ import { protocolSummary } from "@/content/protocol-summary";
 import { COPY } from "@/lib/landing-copy";
 import { authIntentHref, postAuthDestination, MARKETPLACE_INTENTS, type PublicIntent } from "@/lib/public-intent";
 
+const secondaryHomeIntents = MARKETPLACE_INTENTS.filter(intent => intent !== "project");
+
 export function JourneyPage({ mode = "home" }: { mode?: "home" | "client" | "worker" | "how" }) {
   const { isAuthenticated, user } = useAuth();
   const { locale } = useTranslation();
@@ -31,11 +33,17 @@ export function JourneyPage({ mode = "home" }: { mode?: "home" | "client" | "wor
             {mode === "client" ? c.clientTitle : mode === "worker" ? c.workerTitle : mode === "how" ? c.stepsTitle : <>{c.titleLead}<span className="mt-2 block text-signal-600">{c.titleAccent}</span></>}
           </h1>
           <p className="mt-7 max-w-xl text-lg leading-8 text-ink-300">{mode === "client" ? c.clientIntro : mode === "worker" ? c.workerIntro : c.intro}</p>
-          <div className="mt-8 flex flex-wrap items-center gap-4">
-            <Link href={entryHref(mode === "worker" ? "executor" : "project")} className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md bg-signal-500 px-6 py-3 text-sm font-semibold text-white hover:bg-signal-400">{mode === "worker" ? c.executor : c.project}<ArrowRight className="h-4 w-4" /></Link>
-            <Link href="/pricing" className="inline-flex min-h-12 items-center gap-2 px-2 text-sm font-medium text-ink-300 underline underline-offset-4 hover:text-ink-50">{c.pricing}</Link>
+          <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-2">
+            <Link href={entryHref(mode === "worker" ? "executor" : "project")} className="inline-flex min-h-12 items-center justify-center gap-3 rounded-md bg-signal-500 px-6 py-3 text-sm font-semibold text-white hover:bg-signal-400">{mode === "worker" ? c.executor : c.project}<ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" /></Link>
+            {mode === "home" && secondaryHomeIntents.map(intent => (
+              <Link key={intent} href={entryHref(intent)} className="inline-flex min-h-12 items-center rounded-md border border-ink-700 px-4 py-2 text-sm font-semibold text-ink-200 hover:border-signal-600 hover:text-signal-600">{c[intent]}</Link>
+            ))}
+            {mode !== "home" && <Link href="/pricing" className="inline-flex min-h-12 items-center gap-2 px-2 text-sm font-medium text-ink-300 underline underline-offset-4 hover:text-ink-50">{c.pricing}</Link>}
           </div>
-          {(mode === "home" || mode === "client") && <Link href="/pricing#first-project" className="mt-4 inline-block max-w-lg text-sm leading-6 text-ink-300 underline underline-offset-4">{firstProjectOffer[locale].summary}</Link>}
+          {(mode === "home" || mode === "client") && <div className="mt-4 flex max-w-lg flex-wrap items-baseline gap-x-4 gap-y-1 text-sm leading-6 text-ink-300">
+            {mode === "home" && <Link href="/pricing" className="inline-flex min-h-11 items-center font-medium underline underline-offset-4 hover:text-ink-50">{c.pricing}</Link>}
+            <Link href="/pricing#first-project" className="underline underline-offset-4">{firstProjectOffer[locale].summary}</Link>
+          </div>}
         </div>
         <aside className="rounded-xl border border-ink-700 bg-white p-6 sm:p-8">
           <p className="font-mono text-xs leading-5 text-ink-400">{c.exampleLabel}</p>

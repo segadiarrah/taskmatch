@@ -16,6 +16,10 @@
 | P2 · acquisition | Mesurer les Core Web Vitals et analyser les premiers abandons réels par langue et appareil, avec consentement. | Les indicateurs précisent leur échantillon et leur période. Les cohortes immatures restent sans taux. Les décisions UX reposent sur des observations effectivement collectées. |
 | P2 · preuve commerciale | Publier un cas de projet fourni et autorisé par Sega. | Les parties valident le texte et les chiffres. L’exemple illustratif reste identifié comme tel sur le site. |
 
+## Point du 8 décembre 2026
+
+Les deux contrôles externes de l’étape 1 restent ouverts. Pour la messagerie, le responsable du domaine doit indiquer le fournisseur et le canal d’administration autorisé, puis désigner deux boîtes de recette supplémentaires. Le contrôle final lira les en-têtes et suivra chaque lien reçu. Pour le paiement, l’exploitation doit déposer un accès sandbox valide dans le gestionnaire de secrets et vérifier le versement d’essai jusqu’au registre. Le 8 décembre, la lecture du compte sandbox a renvoyé HTTP 401. Le compte rendu de livraison conserve les résultats des parcours isolés. [Preuves de recette](PRODUCTION_TEST_REPORT.md)
+
 ## Ordre de reprise convenu le 3 décembre 2026
 
 Le contrôle de fin d’étape du brief V3 détermine l’ordre des travaux ci-dessus. Les priorités de novembre gardent leur valeur historique.

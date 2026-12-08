@@ -204,7 +204,7 @@ function LoginForm() {
             <label htmlFor="password" className="text-sm font-medium text-ink-200">
               {c.password}
             </label>
-            <Link href="/account-access" className="font-mono text-xs text-signal-400 hover:underline">
+            <Link href={intent ? `/account-access?intent=${intent}` : "/account-access"} className="font-mono text-xs text-signal-400 hover:underline">
               {c.forgot}
             </Link>
           </div>

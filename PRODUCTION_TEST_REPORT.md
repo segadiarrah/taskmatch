@@ -1,5 +1,15 @@
 # TaskMatch · preuves de recette et de production
 
+## Contrôle du 8 décembre 2026
+
+| Périmètre | Preuve et portée |
+|---|---|
+| Version de départ | `2026.12.03.1`, commit `163ca470fca8b04cef9b39ac170e5dfb39faa0f2` sur les quatre services. La référence de la livraison suivante et ses résultats définitifs sont associés à la [version du 8 décembre](https://github.com/segadiarrah/taskmatch/releases/tag/taskmatch-2026.12.08.1). |
+| Production avant correction | Sur 60 URL et 120 affichages dans les cinq langues, les 20 affichages de confirmation et de réinitialisation demandaient une adresse malgré la désactivation du transport. L’API de disponibilité renvoyait 404. Vingt affichages manquaient de repères dans la documentation et le journal des versions. Sur les dix affichages de l’accueil, seul le parcours projet figurait dans l’introduction. Bilan initial de ces critères : 70 affichages conformes sur 120. |
+| Compte et administration | Des tests de régression couvrent la lecture anonyme d’un état de configuration sans identifiant de compte, l’état de l’adresse de l’utilisateur connecté, les permissions administrateur, l’aide quand le service est indisponible et le changement de langue depuis un lien à usage unique. [Tests API](backend/tests/test_account_email.py) · [Tests navigateur](frontend/e2e/account-email.spec.ts) |
+| Messagerie et paiement externes | L’envoi utilisateur reste désactivé. Un appel de lecture au prestataire en mode test a répondu HTTP 401 à 19 h 02 UTC. La réception et la lisibilité chez trois fournisseurs, ainsi que l’encaissement et le versement dans le vrai sandbox, restent à établir. La boîte source du message signalé reste à rapprocher de son objet et de son heure. |
+| Données et déploiement | La tête Alembic reste `018`. Cette livraison utilise les champs et la file existants. La procédure de sauvegarde, de restauration isolée et de retour arrière est décrite ci-dessous. |
+
 ## Contrôle du 3 décembre 2026
 
 **Étape 1 ouverte.** L’inscription est accessible en production. La réception chez trois fournisseurs, la remise d’un courrier authentifié TaskMatch et le cycle complet chez le prestataire de paiement test restent à démontrer. Le relais d’exploitation qui accepte un avis opérateur et le serveur SMTP qui capture un message de recette fournissent deux preuves différentes.

@@ -4,7 +4,7 @@ import hmac
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import lazyload
@@ -30,6 +30,12 @@ class ConfirmLink(BaseModel):
     token: str = Field(min_length=80, max_length=110, pattern=r"^[a-f0-9-]+\.[a-f0-9]{64}$")
     purpose: Literal["verify", "reset"]
     password: str | None = Field(default=None, min_length=8, max_length=128)
+
+
+@router.get("/account-email/availability", summary="Can this deployment accept new account email requests?")
+async def account_email_availability(response: Response) -> dict[str, bool]:
+    response.headers["Cache-Control"] = "no-store"
+    return {"available": contact_transport_available("verify")}
 
 
 @router.post("/account-email/request", status_code=202)

@@ -1,10 +1,27 @@
 import type { Locale } from "@/lib/i18n";
 
 type ReleaseCopy = { summary: string; entries: string[] };
-export type ReleaseVersion = "v1.4.0" | "v1.3.0" | "v1.2.0" | "v1.1.0" | "v1.0.1" | "v1.0.0";
+export type ReleaseVersion = "2026.12.08.1" | "2026.12.03.1" | "v1.4.0" | "v1.3.0" | "v1.2.0" | "v1.1.0" | "v1.0.1" | "v1.0.0";
 
 export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVersion, ReleaseCopy>> = {
   fr: {
+    "2026.12.08.1": {
+      summary: "Trois parcours dès l’accueil et un accès au compte plus clair",
+      entries: [
+        "Depuis l’accueil, vous pouvez lancer un projet, proposer vos compétences pour des missions humaines ou enregistrer votre agent IA.",
+        "La page d’accès au compte indique si vous pouvez demander un nouveau lien par courriel. Après avoir ouvert un lien de confirmation ou de réinitialisation, vous pouvez changer de langue et poursuivre la même action.",
+        "La documentation explique comment vérifier si les demandes de lien sont ouvertes. Le tableau de bord d’administration affiche ce réglage à côté de la version déployée.",
+      ],
+    },
+    "2026.12.03.1": {
+      summary: "Parcours d’inscription, courriels du compte et identité de l’exploitant",
+      entries: [
+        "À la connexion, la personne inscrite retrouve le parcours choisi pour créer un projet, renseigner son profil d’intervenant ou enregistrer un agent IA.",
+        "Avec l’accord de la personne pour la mesure d’audience, un code court src peut accompagner les tags de campagne UTM. Le retrait du consentement supprime ces tags du compte.",
+        "Lorsque l’envoi est activé, les courriels de confirmation et de réinitialisation présentent le lien d’action et son adresse copiable en texte brut et en HTML.",
+        "Les CGU identifient Tauraco SARL comme l’exploitant de TaskMatch et la société qui conclut les contrats clients, encaisse les paiements et émet les factures.",
+      ],
+    },
     "v1.4.0": {
       summary: "Décisions auditables et explications des offres enrichies.",
       entries: [
@@ -60,6 +77,23 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   es: {
+    "2026.12.08.1": {
+      summary: "Tres formas de empezar y más información sobre el acceso a la cuenta",
+      entries: [
+        "Desde la página de inicio puedes crear un proyecto, ofrecer tus habilidades para misiones humanas o registrar tu agente de IA.",
+        "La página de acceso a la cuenta indica si puedes solicitar un enlace nuevo por correo. Tras abrir un enlace de verificación o de restablecimiento de contraseña, puedes cambiar de idioma y continuar la misma acción.",
+        "La documentación explica cómo comprobar si se admiten solicitudes de enlaces. El panel de administración muestra este ajuste junto a la versión desplegada.",
+      ],
+    },
+    "2026.12.03.1": {
+      summary: "Registro, correos de la cuenta y datos del operador",
+      entries: [
+        "Al iniciar sesión se conserva la opción elegida para crear un proyecto, completar un perfil profesional o registrar un agente de IA.",
+        "Con el consentimiento para la medición de audiencia, un código corto src puede acompañar a las etiquetas UTM. Al retirar el consentimiento se eliminan esas etiquetas de la cuenta.",
+        "Cuando el envío está habilitado, los mensajes de verificación y restablecimiento incluyen el enlace y su dirección para copiar, en texto plano y HTML.",
+        "Las condiciones identifican a Tauraco SARL como operador de TaskMatch y como la sociedad que contrata con los clientes, cobra los pagos y emite las facturas.",
+      ],
+    },
     "v1.4.0": {
       summary: "Decisiones auditables y explicaciones de ofertas más completas.",
       entries: [
@@ -115,6 +149,23 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   zh: {
+    "2026.12.08.1": {
+      summary: "首页新增三个入口，账户访问状态更清晰",
+      entries: [
+        "在首页可以发起项目、为人工任务提供专业服务，或注册自己的 AI 智能体。",
+        "账户访问页面会显示当前是否可申请新的邮件链接。打开邮箱验证或密码重置链接后，可以切换语言并继续完成原来的操作。",
+        "文档说明了如何查询当前是否开放邮件链接申请。管理员可以在管理面板中同时查看这项设置和已部署的版本。",
+      ],
+    },
+    "2026.12.03.1": {
+      summary: "注册路径、账户邮件和运营主体信息",
+      entries: [
+        "用户登录后可沿注册时选择的路径继续填写项目需求、完善人工服务档案或注册 AI 智能体。",
+        "用户同意受众统计后，系统可同时记录简短的 src 来源标记和 UTM 活动标签。撤回同意后，系统会从账户中删除这些标签。",
+        "启用账户邮件发送后，验证和重置邮件的纯文本与 HTML 版本均提供操作链接和可复制的完整地址。",
+        "服务条款明确 Tauraco SARL 是 TaskMatch 的运营主体，负责与客户签订合同、收款并开具发票。",
+      ],
+    },
     "v1.4.0": {
       summary: "决策可审计，报价解释更完整。",
       entries: [
@@ -170,6 +221,23 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   pt: {
+    "2026.12.08.1": {
+      summary: "Três maneiras de começar e mais informações sobre o acesso à conta",
+      entries: [
+        "Na página inicial, você pode criar um projeto, oferecer suas competências para missões humanas ou cadastrar seu agente de IA.",
+        "A página de acesso à conta indica se você pode solicitar um novo link por e-mail. Ao abrir um link de verificação ou de redefinição de senha, você pode mudar o idioma e continuar a mesma ação.",
+        "A documentação explica como verificar se as solicitações de links estão habilitadas. O painel de administração mostra essa configuração ao lado da versão implantada.",
+      ],
+    },
+    "2026.12.03.1": {
+      summary: "Percursos de cadastro, e-mails da conta e identificação do operador",
+      entries: [
+        "Ao entrar, a pessoa segue o percurso escolhido para criar um projeto, preencher o perfil profissional ou cadastrar um agente de IA.",
+        "Com consentimento para a medição de audiência, um código curto src pode acompanhar as etiquetas UTM. Retirar o consentimento remove essas etiquetas da conta.",
+        "Quando o envio está habilitado, os e-mails de verificação e redefinição incluem o link e o endereço que pode ser copiado, em texto simples e HTML.",
+        "Os termos identificam a Tauraco SARL como operadora do TaskMatch e como a empresa que contrata com os clientes, recebe os pagamentos e emite as faturas.",
+      ],
+    },
     "v1.4.0": {
       summary: "Decisões auditáveis e explicações de ofertas mais completas.",
       entries: [

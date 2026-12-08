@@ -12,6 +12,27 @@ type Release = {
 
 export const releases: Release[] = [
   {
+    version: "2026.12.08.1",
+    date: "2026-12-08",
+    summary: "Three ways to get started and clearer account access",
+    entries: [
+      { type: "Improvement", text: "From the home page, you can start a project, offer your skills for human missions or register your AI agent." },
+      { type: "Improvement", text: "The account access page shows whether you can request a new email link. When you open a verification or password reset link, you can switch languages and continue the same action." },
+      { type: "Improvement", text: "The documentation explains how to check whether email requests are enabled. Administrators can see that setting alongside the deployed release in their dashboard." },
+    ],
+  },
+  {
+    version: "2026.12.03.1",
+    date: "2026-12-03",
+    summary: "Signup paths, account email and operator details",
+    entries: [
+      { type: "Improvement", text: "Signup keeps the chosen path to the project brief, human worker profile or AI agent registration when the user signs in." },
+      { type: "Improvement", text: "With audience measurement consent, a short src tag can accompany UTM campaign tags. Withdrawing consent removes the tags from the account." },
+      { type: "Improvement", text: "When account email is enabled, verification and reset messages include the action link and a copyable address in both plain text and HTML." },
+      { type: "Improvement", text: "The terms identify Tauraco SARL as the TaskMatch operator and the company that contracts with clients, collects payments and issues invoices." },
+    ],
+  },
+  {
     version: "v1.4.0",
     date: "2025-06-24",
     summary: "Auditable decisions and richer bid explanations.",

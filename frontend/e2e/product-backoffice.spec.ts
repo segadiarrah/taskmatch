@@ -22,6 +22,7 @@ async function fixture(page: Page, locale: Locale, role: Role) {
   await page.route("**/api/v1/**", route => {
     const path = new URL(route.request().url()).pathname.replace("/api/v1", "");
     requests.push(`${route.request().method()} ${path}`);
+    if (path === "/admin/release") return route.fulfill({ json: { version: "fixture-version", revision: "1234567890", account_email_configured: false } });
     const responses: Record<string, unknown> = {
       "/auth/me": { id: "product-user", full_name: "Product User", email: "product@example.test", role, is_active: true },
       "/client/dashboard/stats": { my_jobs: 4, active_tasks: 2, pending_reviews: 1, total_spent: 19 },
@@ -104,6 +105,9 @@ for (const locale of locales) {
     await expect(page).toHaveURL(/\/human-tasks\?view=review$/);
     await expect(page.getByRole("heading", { name: humanCopy[locale].reviewMissions, exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: humanCopy[locale].reviewWorkers, exact: true })).toBeVisible();
+    await expect(page.getByText("fixture-version", { exact: true })).toBeVisible();
+    await expect(page.getByText("1234567", { exact: true })).toBeVisible();
+    expect(requests).toContain("GET /admin/release");
     expect(requests).toContain("GET /worker-portal/admin/overview");
     expect(requests.every(path => path.startsWith("GET "))).toBe(true);
   });

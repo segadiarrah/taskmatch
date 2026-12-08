@@ -22,11 +22,18 @@ export function LanguageSwitcher({ publicPage = false }: { publicPage?: boolean 
     const invite = params.get("ref");
     if (invite && /^[\w-]{22}$/.test(invite)) preserved.ref = invite;
   }
+  if (pathname === "/account-access") {
+    preserved.action = params.get("action") === "verify" ? "verify" : "reset";
+  }
   const select = (
     <select name="lang" aria-label={label} value={locale}
       onChange={event => {
         setLocale(event.target.value as Locale);
-        if (publicPage) event.currentTarget.form?.requestSubmit();
+        if (pathname === "/account-access") {
+          // A received link stays in component memory. Reloading would lose it.
+          const query = new URLSearchParams({ ...preserved, lang: event.target.value });
+          window.history.replaceState(window.history.state, "", pathname + "?" + query);
+        } else if (publicPage) event.currentTarget.form?.requestSubmit();
       }}
       className="min-h-10 rounded-md border border-ink-700 bg-ink-900 px-3 py-1.5 text-xs font-medium text-ink-300 hover:border-ink-500">
       {LOCALES.map(option => <option key={option.value} value={option.value}>{option.native}</option>)}
