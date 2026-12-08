@@ -12,6 +12,15 @@ type Release = {
 
 export const releases: Release[] = [
   {
+    version: "2026.12.08.2",
+    date: "2026-12-08",
+    summary: "How to check your account and a project payment",
+    entries: [
+      { type: "Improvement", text: "The guide shows where to find email verification and recent updates in Activity, how to check your own project’s payment, and which records to use to verify a live charge." },
+      { type: "Fix", text: "If the payment provider settles a charge in a different currency from the agreed transfer, TaskMatch blocks the transfer before sending it. Administrators can see the reason in payment operations." },
+    ],
+  },
+  {
     version: "2026.12.08.1",
     date: "2026-12-08",
     summary: "Three ways to get started and clearer account access",

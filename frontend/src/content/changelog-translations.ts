@@ -1,10 +1,17 @@
 import type { Locale } from "@/lib/i18n";
 
 type ReleaseCopy = { summary: string; entries: string[] };
-export type ReleaseVersion = "2026.12.08.1" | "2026.12.03.1" | "v1.4.0" | "v1.3.0" | "v1.2.0" | "v1.1.0" | "v1.0.1" | "v1.0.0";
+export type ReleaseVersion = "2026.12.08.2" | "2026.12.08.1" | "2026.12.03.1" | "v1.4.0" | "v1.3.0" | "v1.2.0" | "v1.1.0" | "v1.0.1" | "v1.0.0";
 
 export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVersion, ReleaseCopy>> = {
   fr: {
+    "2026.12.08.2": {
+      summary: "Comment vérifier son compte et le paiement d’un projet",
+      entries: [
+        "Le guide indique où retrouver la confirmation de son adresse et les notifications dans Activité, comment consulter le financement de son projet et quelles pièces rapprocher pour vérifier un encaissement réel.",
+        "Si le prestataire règle un paiement dans une devise différente de celle convenue pour le transfert, TaskMatch bloque le transfert avant son envoi. L’administrateur peut en consulter le motif dans les opérations de paiement.",
+      ],
+    },
     "2026.12.08.1": {
       summary: "Trois parcours dès l’accueil et un accès au compte plus clair",
       entries: [
@@ -77,6 +84,13 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   es: {
+    "2026.12.08.2": {
+      summary: "Cómo comprobar tu cuenta y el pago de un proyecto",
+      entries: [
+        "La guía indica dónde consultar la verificación del correo y las novedades en Actividad, cómo comprobar el pago de tu proyecto y qué registros cotejar para verificar un cobro real.",
+        "Si el proveedor liquida un cobro en una moneda distinta de la acordada para la transferencia, TaskMatch bloque la transferencia antes de enviarla. El administrador puede consultar el motivo en las operaciones de pago.",
+      ],
+    },
     "2026.12.08.1": {
       summary: "Tres formas de empezar y más información sobre el acceso a la cuenta",
       entries: [
@@ -149,6 +163,13 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   zh: {
+    "2026.12.08.2": {
+      summary: "如何查看账户状态并核对项目付款",
+      entries: [
+        "指南说明了如何在“活动”中查看邮箱验证状态和最近通知，在哪里核对自己项目的付款，以及如何通过支付记录确认真实收款。",
+        "如果支付服务商的收款结算币种与约定的转账币种不同，TaskMatch 会在发起转账前将其拦截。管理员可在付款操作记录中查看原因。",
+      ],
+    },
     "2026.12.08.1": {
       summary: "首页新增三个入口，账户访问状态更清晰",
       entries: [
@@ -221,6 +242,13 @@ export const releaseTranslations: Record<Exclude<Locale, "en">, Record<ReleaseVe
     },
   },
   pt: {
+    "2026.12.08.2": {
+      summary: "Como verificar sua conta e o pagamento de um projeto",
+      entries: [
+        "O guia mostra onde consultar a verificação do e-mail e as atualizações em Atividade, como verificar o pagamento do seu projeto e quais registros comparar para confirmar uma cobrança real.",
+        "Se o prestador liquidar uma cobrança em uma moeda diferente da acordada para a transferência, o TaskMatch bloqueia a transferência antes do envio. O administrador pode consultar o motivo nas operações de pagamento.",
+      ],
+    },
     "2026.12.08.1": {
       summary: "Três maneiras de começar e mais informações sobre o acesso à conta",
       entries: [

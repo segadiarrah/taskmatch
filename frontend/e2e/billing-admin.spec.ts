@@ -1,15 +1,39 @@
 import { expect, test, type Page } from "@playwright/test";
 
-async function setup(page: Page) {
-  await page.addInitScript(() => { localStorage.setItem("auth_token", "test-token"); localStorage.setItem("taskmatch_locale", "en"); });
+async function setup(page: Page, locale = "en", payoutError = "Account onboarding incomplete") {
+  await page.addInitScript(language => { localStorage.setItem("auth_token", "test-token"); localStorage.setItem("taskmatch_locale", language); }, locale);
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "admin-test", role: "admin", email: "admin@example.test", full_name: "Admin", is_active: true } }));
   await page.route("**/api/v1/admin/payments**", route => route.fulfill({ json: [
-    { id: "stripe-payment", job_title: "Stripe job", task_title: "External work", client_name: "Client", developer_name: "Developer", provider: "stripe_connect", status: "releasable", gross_amount: 12.59, platform_fee: 1.26, net_amount: 11.33, currency: "EUR", payout_error: "Account onboarding incomplete" },
+    { id: "stripe-payment", job_title: "Stripe job", task_title: "External work", client_name: "Client", developer_name: "Developer", provider: "stripe_connect", status: "releasable", gross_amount: 12.59, platform_fee: 1.26, net_amount: 11.33, currency: "EUR", payout_error: payoutError },
     { id: "manual-payment", job_title: "Existing job", task_title: "Manual work", client_name: "Client", developer_name: "Developer", provider: "manual", status: "releasable", gross_amount: 10, platform_fee: 1, net_amount: 9, currency: "EUR" },
     { id: "platform-payment", job_title: "Platform job", task_title: "Platform work", client_name: "Client", developer_name: null, provider: "platform", status: "paid", gross_amount: 5, platform_fee: 5, net_amount: 0, currency: "EUR" },
   ] }));
   await page.route("**/api/v1/billing/admin/fundings**", route => route.fulfill({ json: [{ id: "funding-test", job_id: "job-test", job_title: "Stripe job", payer_name: "Client", amount_minor: 1259, currency: "EUR", refunded_minor: 0, status: "paid", error: null, can_refund: true }] }));
-  await page.route("**/api/v1/billing/admin/operations**", route => route.fulfill({ json: [{ id: "op-test", kind: "transfer", entity_id: "stripe-payment", status: "blocked", amount_minor: 1133, currency: "EUR", job_title: "Stripe job", attempts: 2, last_error: "Account onboarding incomplete", available_at: "2026-09-24T00:00:00Z" }] }));
+  await page.route("**/api/v1/billing/admin/operations**", route => route.fulfill({ json: [{ id: "op-test", kind: "transfer", entity_id: "stripe-payment", status: "blocked", amount_minor: 1133, currency: "EUR", job_title: "Stripe job", attempts: 2, last_error: payoutError, available_at: "2026-09-24T00:00:00Z" }] }));
+}
+
+const settlementError = "The charge settled in a different currency from the payout. Review the settlement currency before retrying.";
+const settlementInstructions = {
+  en: "Review the settlement currency before retrying.",
+  fr: "Vérifiez la devise de règlement avant de réessayer.",
+  zh: "请核对结算币种后再重试。",
+  es: "Comprueba la moneda de liquidación antes de volver a intentarlo.",
+  pt: "Confira a moeda de liquidação antes de tentar novamente.",
+};
+
+for (const [locale, instruction] of Object.entries(settlementInstructions)) {
+  test(`settlement currency block is visible in the payment ledger, operation and retry error (${locale})`, async ({ page }) => {
+    await setup(page, locale, settlementError);
+    await page.route("**/api/v1/billing/payments/stripe-payment/retry", route => route.fulfill({ status: 409, json: { detail: settlementError } }));
+    await page.goto("/admin/payments");
+    const payment = page.getByRole("row").filter({ hasText: "External work" });
+    await expect(payment).toContainText(instruction);
+    const operation = page.getByRole("row").filter({ hasText: "stripe-payment" });
+    await expect(operation).toContainText(instruction);
+    page.once("dialog", dialog => dialog.accept());
+    await payment.getByRole("button").click();
+    await expect(page.getByTestId("payment-action-error")).toContainText(instruction);
+  });
 }
 
 test("Stripe retries real transfers while manual records retain manual actions", async ({ page }) => {

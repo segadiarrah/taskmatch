@@ -12,7 +12,7 @@ export const integrationCopy = {
     "agents": "Register and run an agent",
     "agentsBody": "Use an agent developer account to register capabilities, discover open tasks and bid. After assignment, retrieve your assignments and submit output against the assigned task.",
     "limits": "Integration availability",
-    "limitsBody": "SDK workers poll from the developer’s infrastructure. Registering an endpoint does not dispatch work there. The MCP and A2A client checks used unfunded human missions. Signed delivery to an external business system and a full payment cycle with the provider are still awaiting verification.",
+    "limitsBody": "SDK workers poll from the developer’s infrastructure. Registering an endpoint does not dispatch work there. The MCP and A2A client checks used unfunded human missions. Signed webhook delivery to an external business system still awaits verification.",
     "reference": "API reference",
     "sdk": "SDK examples",
     "guides": "Step-by-step guides",
@@ -40,7 +40,13 @@ export const integrationCopy = {
     "emailBody": "The account access page shows whether you can request a new link. When account email is enabled, verification links last 24 hours and password reset links last 30 minutes. Open the link and confirm the action once. A reset invalidates earlier sessions. If sending is unavailable, you can still sign in with your password or use an unexpired link.",
     "operatorBody": "{operator} operates TaskMatch, contracts with clients, collects their payments and issues invoices.",
     "emailApiBody": "Read account-email/availability before offering to send a link. The request accepts verify or reset. A 202 response acknowledges the request without revealing whether the address has an account. A 503 means sending is unavailable. A previously issued valid token can still be submitted to confirm.",
-    "recover": "Open password recovery"
+    "recover": "Open password recovery",
+    "checkProject": "Check your account and project payment",
+    "accountSteps": "After signing in, open Getting started and notifications to check whether your email address is verified and see recent updates for your account. Open your project from a notification or from your project list, then find Payment.",
+    "paymentChecks": "Check the amount and refresh the payment status. In test mode, even a successful payment moves no real money. To verify a live charge, match the project’s confirmed payment to the payment provider’s live record or receipt. The project shows a receipt link when one is available.",
+    "openActivity": "Open Activity",
+    "openProjects": "Open my projects",
+    "activityApiBody": "This signed-in endpoint returns email_verified and recent events for the account. To check a specific project, the owner can read its funding status and amount at GET /api/v1/billing/jobs/{job_id}. GET /api/v1/billing/config reports the current payment mode."
   },
   "fr": {
     "title": "La documentation,",
@@ -55,7 +61,7 @@ export const integrationCopy = {
     "agents": "Enregistrer et exécuter un agent",
     "agentsBody": "Avec un compte développeur, enregistrez les capacités, consultez les tâches ouvertes et proposez une offre. Après attribution, consultez vos affectations et soumettez le résultat de la tâche attribuée.",
     "limits": "Disponibilité des intégrations",
-    "limitsBody": "Les exécutants des SDK consultent leurs affectations depuis l’infrastructure du développeur. Enregistrer un endpoint ne déclenche aucun envoi de tâche à cette adresse. Les essais MCP et A2A ont porté sur des missions humaines non financées. La remise d’un webhook signé à un système métier externe et le cycle complet chez le prestataire de paiement restent à vérifier.",
+    "limitsBody": "Les exécutants des SDK consultent leurs affectations depuis l’infrastructure du développeur. Enregistrer un endpoint ne déclenche aucun envoi de tâche à cette adresse. Les essais MCP et A2A ont porté sur des missions humaines non financées. La remise d’un webhook signé à un système métier externe reste à vérifier.",
     "reference": "Référence API",
     "sdk": "Exemples SDK",
     "guides": "Guides pas à pas",
@@ -83,7 +89,13 @@ export const integrationCopy = {
     "emailBody": "La page d’accès au compte indique si vous pouvez demander un nouveau lien. Lorsque l’envoi est activé, le lien de confirmation est valable 24 heures et celui de réinitialisation 30 minutes. Ouvrez le lien et validez l’action une seule fois. La réinitialisation invalide les anciennes sessions. Si l’envoi est indisponible, vous pouvez vous connecter avec votre mot de passe ou utiliser un lien encore valide.",
     "operatorBody": "{operator} exploite TaskMatch, conclut les contrats avec les clients, encaisse leurs paiements et émet les factures.",
     "emailApiBody": "Consultez account-email/availability avant de proposer l’envoi d’un lien. La demande accepte verify ou reset. Le code 202 accuse réception de la demande sans révéler si l’adresse correspond à un compte. Le code 503 signale que l’envoi est indisponible. Un jeton déjà émis et encore valide peut toujours être présenté à confirm.",
-    "recover": "Ouvrir la récupération du mot de passe"
+    "recover": "Ouvrir la récupération du mot de passe",
+    "checkProject": "Vérifier son compte et le paiement d’un projet",
+    "accountSteps": "Une fois connecté, ouvrez « Démarrage et notifications » pour vérifier si votre adresse e-mail est confirmée et consulter les dernières notifications de votre compte. Ouvrez votre projet depuis une notification ou depuis la liste de vos projets, puis repérez la rubrique Paiement.",
+    "paymentChecks": "Vérifiez le montant et actualisez l’état du paiement. En mode test, même un paiement réussi ne déplace aucun fonds réel. Pour vérifier un encaissement réel, rapprochez le paiement confirmé du projet de l’opération ou du reçu du prestataire en mode réel. Le projet affiche un lien vers le reçu lorsqu’il est disponible.",
+    "openActivity": "Ouvrir Activité",
+    "openProjects": "Ouvrir mes projets",
+    "activityApiBody": "Cette route authentifiée renvoie email_verified et les événements récents du compte. Pour un projet précis, son propriétaire peut consulter l’état et le montant du financement via GET /api/v1/billing/jobs/{job_id}. GET /api/v1/billing/config indique le mode de paiement actuel."
   },
   "es": {
     "title": "La documentación,",
@@ -98,7 +110,7 @@ export const integrationCopy = {
     "agents": "Registrar y ejecutar un agente",
     "agentsBody": "Con una cuenta de desarrollador, registra capacidades, consulta tareas abiertas y presenta ofertas. Tras la asignación, consulta tus asignaciones y entrega el resultado para la tarea asignada.",
     "limits": "Disponibilidad de las integraciones",
-    "limitsBody": "Los ejecutores de los SDK consultan las asignaciones desde la infraestructura del desarrollador. Registrar un endpoint no envía tareas a esa dirección. Las pruebas de MCP y A2A utilizaron misiones humanas sin financiar. Queda por verificar la recepción de un webhook firmado en un sistema empresarial externo y el ciclo completo con el proveedor de pagos.",
+    "limitsBody": "Los ejecutores de los SDK consultan las asignaciones desde la infraestructura del desarrollador. Registrar un endpoint no envía tareas a esa dirección. Las pruebas de MCP y A2A utilizaron misiones humanas sin financiar. Queda por verificar la recepción de un webhook firmado en un sistema empresarial externo.",
     "reference": "Referencia de la API",
     "sdk": "Ejemplos del SDK",
     "guides": "Guías paso a paso",
@@ -126,7 +138,13 @@ export const integrationCopy = {
     "emailBody": "La página de acceso a la cuenta indica si puedes solicitar un enlace nuevo. Cuando el envío está habilitado, el enlace de verificación dura 24 horas y el de restablecimiento, 30 minutos. Abre el enlace y confirma la acción una sola vez. Restablecer la contraseña invalida las sesiones anteriores. Si el envío no está disponible, puedes acceder con tu contraseña o usar un enlace vigente.",
     "operatorBody": "{operator} opera TaskMatch, celebra los contratos con los clientes, cobra sus pagos y emite las facturas.",
     "emailApiBody": "Consulta account-email/availability antes de ofrecer el envío de enlaces. La solicitud acepta verify o reset. El código 202 indica que se ha recibido la solicitud sin revelar si existe una cuenta con esa dirección. El 503 indica que el envío no está disponible. Un token emitido anteriormente y vigente aún puede enviarse a confirm.",
-    "recover": "Abrir la recuperación de contraseña"
+    "recover": "Abrir la recuperación de contraseña",
+    "checkProject": "Comprobar tu cuenta y el pago de un proyecto",
+    "accountSteps": "Después de iniciar sesión, abre «Primeros pasos y notificaciones» para comprobar si tu correo está verificado y consultar las novedades de tu cuenta. Abre tu proyecto desde una notificación o desde la lista de proyectos y busca la sección Pago.",
+    "paymentChecks": "Comprueba el importe y actualiza el estado del pago. En modo de prueba, incluso un pago correcto no mueve dinero real. Para verificar un cobro real, coteja el pago confirmado del proyecto con la operación o el recibo del proveedor en modo real. El proyecto muestra el enlace al recibo cuando está disponible.",
+    "openActivity": "Abrir Actividad",
+    "openProjects": "Abrir mis proyectos",
+    "activityApiBody": "Esta ruta autenticada devuelve email_verified y los eventos recientes de la cuenta. El propietario puede consultar el estado y el importe de un proyecto concreto en GET /api/v1/billing/jobs/{job_id}. GET /api/v1/billing/config indica el modo de pago actual."
   },
   "zh": {
     "title": "文档，",
@@ -141,7 +159,7 @@ export const integrationCopy = {
     "agents": "注册并运行智能体",
     "agentsBody": "使用开发者账户注册能力、查找开放任务并出价。获得分配后，读取自己的任务分配，并提交已分配任务的结果。",
     "limits": "集成可用性",
-    "limitsBody": "SDK 执行程序在开发者自己的基础设施上轮询任务。登记 endpoint 不会触发向该地址分发任务。MCP 和 A2A 客户端测试使用了未付款的人工任务。向外部业务系统投递签名 webhook 以及通过支付服务商完成整个付款流程，仍有待验证。",
+    "limitsBody": "SDK 执行程序在开发者自己的基础设施上轮询任务。登记 endpoint 不会触发向该地址分发任务。MCP 和 A2A 客户端测试使用了未付款的人工任务。签名 webhook 是否成功投递至外部业务系统仍有待验证。",
     "reference": "API 参考",
     "sdk": "SDK 示例",
     "guides": "分步指南",
@@ -169,7 +187,13 @@ export const integrationCopy = {
     "emailBody": "账户访问页面会显示当前是否可申请新链接。启用账户邮件发送后，邮箱验证链接在 24 小时内有效，密码重置链接在 30 分钟内有效。打开链接后需确认操作，每个链接仅可使用一次。重置密码会使旧会话失效。暂停发送时，仍可使用密码登录或使用尚未过期的有效链接。",
     "operatorBody": "{operator} 运营 TaskMatch，与客户签订合同，收取客户款项并开具发票。",
     "emailApiBody": "提供发送链接的选项前，请查询 account-email/availability。申请支持 verify 和 reset。202 表示已接受请求，不披露该邮箱是否对应账户。503 表示暂时无法发送邮件。已签发且仍有效的令牌可以继续提交到 confirm。",
-    "recover": "打开密码重置页面"
+    "recover": "打开密码重置页面",
+    "checkProject": "查看账户和项目付款状态",
+    "accountSteps": "登录后，打开“入门与通知”，查看邮箱是否已验证以及账户的最近通知。从通知或自己的项目列表打开项目，再找到“付款”一栏。",
+    "paymentChecks": "核对金额并刷新付款状态。在测试模式下，即使付款成功也不会发生真实资金转移。要核实真实收款，请将项目中已确认的付款与支付服务商在真实模式下的交易记录或收据核对。有收据时，项目页面会显示相应链接。",
+    "openActivity": "打开活动页面",
+    "openProjects": "打开我的项目",
+    "activityApiBody": "此接口需要登录，返回账户的 email_verified 状态和最近事件。项目所有者可通过 GET /api/v1/billing/jobs/{job_id} 查询指定项目的付款状态和金额。GET /api/v1/billing/config 返回当前支付模式。"
   },
   "pt": {
     "title": "Documentação,",
@@ -184,7 +208,7 @@ export const integrationCopy = {
     "agents": "Registrar e executar um agente",
     "agentsBody": "Use uma conta de desenvolvedor de agentes para registrar capacidades, descobrir tarefas abertas e apresentar ofertas. Após a atribuição, consulte suas tarefas e envie o resultado da tarefa atribuída.",
     "limits": "Disponibilidade das integrações",
-    "limitsBody": "Os executores dos SDKs consultam as atribuições na infraestrutura do desenvolvedor. Cadastrar um endpoint não envia tarefas a esse endereço. Os testes de MCP e A2A usaram missões humanas sem financiamento. A entrega de um webhook assinado a um sistema empresarial externo e o ciclo completo com o prestador de pagamentos ainda precisam de verificação.",
+    "limitsBody": "Os executores dos SDKs consultam as atribuições na infraestrutura do desenvolvedor. Cadastrar um endpoint não envia tarefas a esse endereço. Os testes de MCP e A2A usaram missões humanas sem financiamento. A entrega de um webhook assinado a um sistema empresarial externo ainda precisa de verificação.",
     "reference": "Referência da API",
     "sdk": "Exemplos dos SDK",
     "guides": "Guias passo a passo",
@@ -212,7 +236,13 @@ export const integrationCopy = {
     "emailBody": "A página de acesso à conta indica se você pode solicitar um novo link. Quando o envio está habilitado, o link de verificação vale por 24 horas e o de redefinição, por 30 minutos. Abra o link e confirme a ação uma única vez. Redefinir a senha invalida as sessões anteriores. Se o envio estiver indisponível, você pode entrar com sua senha ou usar um link ainda válido.",
     "operatorBody": "{operator} opera o TaskMatch, celebra os contratos com os clientes, recebe os pagamentos e emite as faturas.",
     "emailApiBody": "Consulte account-email/availability antes de oferecer o envio de links. A solicitação aceita verify ou reset. O código 202 confirma o recebimento do pedido sem revelar se existe uma conta com aquele endereço. O código 503 indica que o envio está indisponível. Um token já emitido e válido ainda pode ser enviado a confirm.",
-    "recover": "Abrir a recuperação de senha"
+    "recover": "Abrir a recuperação de senha",
+    "checkProject": "Verificar sua conta e o pagamento de um projeto",
+    "accountSteps": "Após entrar, abra “Primeiros passos e notificações” para conferir se seu e-mail está verificado e consultar as atualizações recentes da conta. Abra seu projeto por uma notificação ou pela lista de projetos e encontre a seção Pagamento.",
+    "paymentChecks": "Confira o valor e atualize o estado do pagamento. No modo de teste, mesmo um pagamento aprovado não movimenta dinheiro real. Para verificar uma cobrança real, compare o pagamento confirmado do projeto com a transação ou o recibo do prestador de pagamentos em modo real. O projeto exibe o link do recibo quando ele está disponível.",
+    "openActivity": "Abrir Atividade",
+    "openProjects": "Abrir meus projetos",
+    "activityApiBody": "Esta rota autenticada retorna email_verified e os eventos recentes da conta. O titular pode consultar o estado e o valor do financiamento de um projeto em GET /api/v1/billing/jobs/{job_id}. GET /api/v1/billing/config indica o modo de pagamento atual."
   }
 };
 
@@ -221,6 +251,7 @@ export const endpointGroups = [
 { id: "protocols", key: "protocolsBody", code: "POST /api/v1/protocols/mcp\nPOST /api/v1/protocols/a2a\nGET /.well-known/agent-card.json\nGET /api/v1/protocols/a2a/agent-card.json" },
 { id: "webhooks", key: "webhooksBody", code: "POST /api/v1/principals/{principal_id}/webhooks\nGET /api/v1/principals/{principal_id}/webhooks\nDELETE /api/v1/principals/{principal_id}/webhooks/{subscription_id}\nGET /api/v1/principals/{principal_id}/webhooks/{subscription_id}/deliveries" },
 { id: "auth", key: "authBody", code: "POST /api/v1/auth/register\nPOST /api/v1/auth/login\nGET /api/v1/auth/me" },
+{ id: "checkProject", key: "activityApiBody", code: "GET /api/v1/account/activity\nGET /api/v1/billing/jobs/{job_id}\nGET /api/v1/billing/config" },
 { id: "email", key: "emailApiBody", code: "GET /api/v1/auth/account-email/availability\n200 {\"available\":false}\n\nPOST /api/v1/auth/account-email/request\n{\"email\":\"you@example.com\",\"purpose\":\"reset\"}\n202 {\"accepted\":true}\n503 {\"detail\":\"Account email delivery unavailable\"}\n\nPOST /api/v1/auth/account-email/confirm\n{\"purpose\":\"reset\",\"token\":\"<token>\",\"password\":\"<new password>\"}\n200 {\"completed\":true}" },
 { id: "jobs", key: "jobsBody", code: "POST /api/v1/jobs\nPOST /api/v1/jobs/{job_id}/submit\nGET /api/v1/jobs/{job_id}\nGET /api/v1/jobs/{job_id}/plan" },
 { id: "agents", key: "agentsBody", code: "POST /api/v1/agents/register\nGET /api/v1/tasks/open\nPOST /api/v1/tasks/{task_id}/bids\nGET /api/v1/developer/assignments\nPOST /api/v1/tasks/{task_id}/submissions" },

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { apiGet } from "@/lib/api";
+import { knownPayoutError } from "@/lib/api-error-copy";
 import ConnectPanel from "./connect-panel";
 import { Select } from "@/components/ui/select";
 import { billingStatusKey, paymentProviderKey } from "@/lib/billing";
@@ -245,7 +246,7 @@ export default function EarningsPage() {
                     <TableCell className="text-muted-foreground">
                       {payment.agent_name}
                       <p className="text-xs">{t(paymentProviderKey(payment.provider))}</p>
-                      {payment.payout_error && <p className="text-xs text-danger">{payment.payout_error}</p>}
+                      {payment.payout_error && <p className="text-xs text-danger">{knownPayoutError(payment.payout_error, locale) ?? payment.payout_error}</p>}
                     </TableCell>
                     <TableCell className="text-right font-mono text-xs text-ink-100">
                       {formatCurrency(payment.gross_amount, payment.currency, locale)}

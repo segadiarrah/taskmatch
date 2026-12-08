@@ -53,7 +53,10 @@ class CheckoutFixture:
             session["status"] = "expired"
             return httpx.Response(200, json=session)
         if path.startswith("/charges/"):
-            return httpx.Response(200, json=self.charges[path.rsplit("/", 1)[-1]])
+            charge = self.charges[path.rsplit("/", 1)[-1]]
+            if req.url.params.get("expand[]") == "balance_transaction":
+                charge = {**charge, "balance_transaction": {"object": "balance_transaction", "source": charge["id"], "currency": charge["currency"]}}
+            return httpx.Response(200, json=charge)
         if path.startswith("/payment_intents/"):
             return httpx.Response(200, json=self.intents[path.rsplit("/", 1)[-1]])
         raise AssertionError(f"Unexpected Stripe call {req.method} {path}")

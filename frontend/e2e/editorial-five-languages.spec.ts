@@ -91,10 +91,12 @@ test("editorial catalogue preserves every section, identifier and runnable examp
     });
     const releases = changelog.getReleases(locale);
     const originalReleases = changelog.getReleases("en");
-    expect(releases[0]).toMatchObject({ version: "2026.12.08.1", date: "2026-12-08" });
-    expect(releases[0].entries).toHaveLength(3);
-    expect(releases[1]).toMatchObject({ version: "2026.12.03.1", date: "2026-12-03" });
-    expect(releases).toHaveLength(8);
+    expect(releases[0]).toMatchObject({ version: "2026.12.08.2", date: "2026-12-08" });
+    expect(releases[0].entries.map(entry => entry.type)).toEqual(["Improvement", "Fix"]);
+    expect(releases[1]).toMatchObject({ version: "2026.12.08.1", date: "2026-12-08" });
+    expect(releases[1].entries).toHaveLength(3);
+    expect(releases[2]).toMatchObject({ version: "2026.12.03.1", date: "2026-12-03" });
+    expect(releases).toHaveLength(9);
     expect(shape(releases)).toEqual(shape(originalReleases));
     releases.forEach((release, index) => {
       const original = originalReleases[index];
@@ -176,6 +178,10 @@ for (const locale of locales) {
     await expect(page.getByText(docs.jobsBody, { exact: true })).toBeVisible();
     await expect(page.getByText(docs.emailBody, { exact: true })).toBeVisible();
     await expect(page.getByText(docs.attributionBody, { exact: true })).toBeVisible();
+    const checks = page.locator("#check-project");
+    await expect(checks.getByText(docs.paymentChecks, { exact: true })).toBeVisible();
+    await expect(checks.getByRole("link", { name: docs.openActivity })).toHaveAttribute("href", "/activity");
+    await expect(checks.getByRole("link", { name: docs.openProjects })).toHaveAttribute("href", "/client/jobs");
     for (const intent of ["project", "work", "executor"]) {
       await expect(page.locator(`#getting-started a[href*="intent=${intent}"]`)).toBeVisible();
       await expect(page.getByText(docs[intent + "Body"], { exact: true })).toBeVisible();

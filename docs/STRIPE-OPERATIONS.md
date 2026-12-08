@@ -83,11 +83,21 @@ external refunds and disputes require operator review; never silently resume wor
 
 ## Verification
 
-The [production test report](../PRODUCTION_TEST_REPORT.md) separates local
-gateway simulations from checks against the provider. The 3 December 2026
-sandbox credential check returned HTTP 401. It did not exercise a charge,
-transfer or refund. Configuration instructions below describe how to test the
-integration once appropriate credentials are available.
+The [production test report](../PRODUCTION_TEST_REPORT.md) records the current
+sandbox results. The September TaskMatch Checkout test on the shared Tauraco
+platform captured and refunded a test payment. On 8 December at 19:30 UTC the
+same authorized sandbox returned HTTP 200 on account retrieval. The earlier
+HTTP 401 at 19:02 UTC came from an offline fixture credential. For a provider
+test, resolve the platform's sandbox credential through its private reference
+and inject it into the isolated runner only. Keep the fixture credentials for
+offline CI. [September delivery record](DELIVERY-STRIPE-2026-09-24.md)
+
+A source-linked transfer must use the settlement currency of its charge. When
+these currencies differ, the worker preserves the allocation and reports the
+reason in the payment views. A retry reconciles any existing transfer before
+the worker decides a previous reservation could not move money. Use the normal
+full refund flow when appropriate. For a new EUR payout test, use a sandbox
+configured to settle the new charge in EUR. [December evidence](testing/PAYMENT_SANDBOX_2026-12-08.md)
 
 Use `python -m scripts.run_isolated --database taskmatch_stripe_verify_test` in the
 backend container with this checkout mounted. It injects dummy Stripe credentials,

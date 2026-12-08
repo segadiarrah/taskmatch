@@ -52,6 +52,15 @@ export default function DocumentationPage() {
           <Link href="/legal/terms">{journey.terms}</Link>
         </div>
       </section>
+      <section id="check-project" className="scroll-mt-20 rounded-lg border border-ink-700 bg-ink-900 p-6 sm:p-8">
+        <h2 className="font-display text-2xl">{c.checkProject}</h2>
+        <p className="mt-4 leading-8 text-ink-300">{c.accountSteps}</p>
+        <p className="mt-3 leading-8 text-ink-300">{c.paymentChecks}</p>
+        <div className="mt-4 flex flex-wrap gap-5 text-signal-600 underline">
+          <Link href="/activity">{c.openActivity}</Link>
+          <Link href="/client/jobs">{c.openProjects}</Link>
+        </div>
+      </section>
       <section id="protocols" className="rounded-lg border border-ink-700 bg-ink-900 p-8">
         <h2 className="font-display text-2xl">{c.protocols}</h2><p className="mt-4 leading-8 text-ink-300">{c.protocolsBody}</p>
         <Link className="mt-4 inline-block text-signal-600 underline" href="/resources/api-reference#protocols">{c.reference}</Link>

@@ -100,6 +100,7 @@ async def run_once(factory=async_session_factory, *, execution=None):
         claim_attempt = operation.attempts
     pulse = asyncio.create_task(keep_lease(factory, operation_id, claim_attempt))
     error = None
+    settlement_mismatch = False
     status = "done"
     try:
         if kind == "check_offer_expiry":
@@ -130,6 +131,7 @@ async def run_once(factory=async_session_factory, *, execution=None):
 
         if isinstance(exc, processors.BillingBlocked):
             status, error = "blocked", str(exc)
+            settlement_mismatch = isinstance(exc, processors.TransferSettlementMismatch)
         elif isinstance(exc, HTTPException):
             status, error = "blocked", str(exc.detail)
         elif isinstance(exc, StripeGatewayError):
@@ -198,14 +200,13 @@ async def run_once(factory=async_session_factory, *, execution=None):
             if funding:
                 funding.last_error = error
         if error and kind == "transfer":
-            if payment and not payment.transfer_id:
-                # A transient remote failure may have moved funds: keep processing
-                # until the same idempotent operation proves its outcome.
-                payment.payment_status = (
-                    "processing"
-                    if operation.external_started_at and status in ("pending", "failed", "blocked")
-                    else ("blocked" if status == "blocked" else "failed")
-                )
+            if payment and not payment.transfer_id and payment.payment_status not in ("refunded", "reversed"):
+                # A mismatched source charge cannot have funded this contract. On
+                # replay the processor also checks for an existing transfer first.
+                if operation.external_started_at and not settlement_mismatch:
+                    payment.payment_status = "processing"
+                else:
+                    payment.payment_status = status
                 payment.payout_error = error
         await db.commit()
     return True

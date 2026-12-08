@@ -111,6 +111,7 @@ async def money(market, monkeypatch):
         "amount_captured": 10000,
         "amount_refunded": 0,
         "currency": "eur",
+        "balance_transaction": {"object": "balance_transaction", "source": "ch_unit", "currency": "eur"},
         "livemode": False,
         "paid": True,
         "captured": True,
@@ -602,6 +603,54 @@ async def test_fresh_transfer_requires_current_unrefunded_charge(money):
     with pytest.raises(processors.BillingBlocked):
         await processors.transfer(item.id, money.db)
     assert all(method == "GET" for method, *_rest in money.calls)
+
+
+async def test_transfer_blocks_before_reservation_if_charge_settled_in_another_currency(money):
+    money.charge["balance_transaction"]["currency"] = "usd"
+    item = await operation(money, "transfer")
+    with pytest.raises(processors.BillingBlocked, match="different currency"):
+        await processors.transfer(item.id, money.db)
+    assert all(method == "GET" for method, *_rest in money.calls)
+    assert any(path == "/charges/ch_unit" and data.get("expand[]") == "balance_transaction"
+               for _, path, data, _ in money.calls)
+    async with money.db() as db:
+        assert (await db.get(BillingOperation, item.id)).external_started_at is None
+        assert (await db.get(PaymentRecord, money.payment.id)).transfer_id is None
+
+
+async def test_reconciled_currency_mismatch_unblocks_full_refund_without_erasing_attempt(money):
+    from app.services.billing_worker import run_once
+
+    money.charge["balance_transaction"]["currency"] = "usd"
+    item = await operation(money, "transfer", age_hours=22)
+    async with money.db() as db:
+        payment = await db.get(PaymentRecord, money.payment.id)
+        payment.payment_status = "processing"
+        await db.commit()
+    assert await run_once(money.db)
+    async with money.db() as db:
+        saved = await db.get(BillingOperation, item.id)
+        payment = await db.get(PaymentRecord, money.payment.id)
+        assert saved.status == "blocked" and saved.external_started_at is not None
+        assert payment.payment_status == "blocked" and not payment.transfer_id
+        assert "different currency" in payment.payout_error
+        refund = await processors.request_refund(db, money.job, SimpleNamespace(id=money.job.client_user_id))
+        assert refund.status == "refund_pending"
+    assert any(path == "/transfers" and method == "GET" for method, path, *_ in money.calls)
+    assert all(method == "GET" for method, *_ in money.calls)
+
+
+@pytest.mark.parametrize("settlement", [None, {"object": "balance_transaction", "currency": "usd", "source": "ch_other"}])
+async def test_unproven_settlement_retries_without_reserving_money(money, settlement):
+    from app.services.billing_worker import run_once
+
+    money.charge["balance_transaction"] = settlement
+    item = await operation(money, "transfer")
+    assert await run_once(money.db)
+    async with money.db() as db:
+        saved = await db.get(BillingOperation, item.id)
+        assert saved.status == "pending" and saved.external_started_at is None
+        assert (await db.get(PaymentRecord, money.payment.id)).payment_status == "pending"
 
 
 async def test_successful_transfer_is_saved_once_and_reconciled_on_retry(money):

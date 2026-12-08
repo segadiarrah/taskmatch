@@ -4,6 +4,7 @@ import { useMemo } from "react";
 import { useTranslation } from "@/lib/i18n";
 import { adminCopy } from "@/i18n/admin/copy";
 import { ApiError } from "@/lib/api";
+import { knownPayoutError } from "@/lib/api-error-copy";
 
 export type AdminCopyKey = keyof typeof adminCopy.en;
 
@@ -81,7 +82,7 @@ export function useAdminCopy() {
       }
       const singularKeys: Record<string, string> = { "{count} payments": adminSource("{count} payment"), "{count} decisions": adminSource("{count} decision"), "{count} tasks": adminSource("{count} task"), "{count} attempts": adminSource("{count} attempt"), "{count} approved submissions": adminSource("{count} approved submission") };
       const selected = typeof parameters?.count === "number" && new Intl.PluralRules(language).select(parameters.count) === "one" ? singularKeys[key] ?? key : key;
-      const text = dict[selected] ?? key;
+      const text = dict[selected] ?? knownPayoutError(selected, locale) ?? key;
       return text.replace(/\{(\w+)\}/g, (token, name: string) => {
         const value = parameters?.[name];
         return value === undefined ? token : typeof value === "number" ? formatNumber(value) : value;

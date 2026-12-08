@@ -1,5 +1,6 @@
 """Idempotent billing processors. Reserve locally, call Stripe, then persist proof."""
 
+import re
 import uuid
 from datetime import datetime, timedelta
 
@@ -15,11 +16,15 @@ from app.models.task import Task
 from app.models.user import User
 from app.services import first_project_offer
 from app.services import billing_service as billing
-from app.services.stripe_gateway import get_gateway, to_minor
+from app.services.stripe_gateway import StripeGatewayError, get_gateway, to_minor
 
 
 class BillingBlocked(Exception):  # noqa: N818 - public worker exception contract.
     pass
+
+
+class TransferSettlementMismatch(BillingBlocked):  # noqa: N818
+    """The charge cannot fund the reserved transfer in its agreed currency."""
 
 
 async def request_refund(db, job, user):
@@ -256,10 +261,30 @@ async def transfer(operation_id, factory):
                 _validate_transfer(matches[0], funding, payment, data)
                 await _record_transfer(db, funding, payment, matches[0])
                 return
-            if billing.now() - operation.external_started_at > timedelta(hours=20):
-                raise BillingBlocked(
-                    "No transfer proof was found before the replay safety deadline; manual reconciliation is required"
-                )
+        charge = await get_gateway().request(
+            "GET", f"/charges/{funding.charge_id}", data={"expand[]": "balance_transaction"}
+        )
+        if _validate_charge(charge, funding) or charge.get("disputed"):
+            raise BillingBlocked("Refunded or disputed funding cannot create new transfers")
+        settlement = charge.get("balance_transaction")
+        if (
+            not isinstance(settlement, dict)
+            or settlement.get("object") != "balance_transaction"
+            or settlement.get("source") != funding.charge_id
+            or not isinstance(settlement.get("currency"), str)
+            or not re.fullmatch(r"[a-z]{3}", settlement["currency"])
+        ):
+            # Asynchronous captures can temporarily have no attributable settlement.
+            raise StripeGatewayError(retryable=True)
+        if settlement["currency"] != data["currency"]:
+            raise TransferSettlementMismatch(
+                "The charge settled in a different currency from the payout. "
+                "Review the settlement currency before retrying."
+            )
+        if operation.external_started_at and billing.now() - operation.external_started_at > timedelta(hours=20):
+            raise BillingBlocked(
+                "No transfer proof was found before the replay safety deadline; manual reconciliation is required"
+            )
         remote_account = await get_gateway().request("GET", f"/accounts/{data['destination']}")
         if (
             remote_account.get("id") != data["destination"]
@@ -271,9 +296,6 @@ async def transfer(operation_id, factory):
             or remote_account.get("payouts_enabled") is not True
         ):
             raise BillingBlocked("Stripe onboarding or payouts are not enabled for this account")
-        charge = await get_gateway().request("GET", f"/charges/{funding.charge_id}")
-        if _validate_charge(charge, funding) or charge.get("disputed"):
-            raise BillingBlocked("Refunded or disputed funding cannot create new transfers")
         job = await billing.locked_job(db, payment.job_id)
         funding = await billing.require_execution_funding(db, job)
         payment = await db.scalar(

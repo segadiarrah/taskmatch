@@ -18,7 +18,7 @@
 
 ## Point du 8 décembre 2026
 
-Les deux contrôles externes de l’étape 1 restent ouverts. Pour la messagerie, le responsable du domaine doit indiquer le fournisseur et le canal d’administration autorisé, puis désigner deux boîtes de recette supplémentaires. Le contrôle final lira les en-têtes et suivra chaque lien reçu. Pour le paiement, l’exploitation doit déposer un accès sandbox valide dans le gestionnaire de secrets et vérifier le versement d’essai jusqu’au registre. Le 8 décembre, la lecture du compte sandbox a renvoyé HTTP 401. Le compte rendu de livraison conserve les résultats des parcours isolés. [Preuves de recette](PRODUCTION_TEST_REPORT.md)
+Les deux contrôles externes de l’étape 1 restent ouverts. Pour la messagerie, le responsable du domaine doit donner accès à la configuration de l’adresse @taskmatch.ai auprès de Brevo ou de son fournisseur effectif, puis désigner deux boîtes de recette supplémentaires. Le contrôle final lira les en-têtes et suivra chaque lien reçu. L’accès au sandbox partagé de paiement a été retrouvé le 8 décembre à 19 h 30 UTC. Une nouvelle mission en EUR doit être encaissée et rémunérée dans un sandbox où le règlement en EUR est activé. L’opérateur du compte partagé peut orienter l’équipe vers un sandbox autorisé. Le contrôle bancaire réussi en USD utilise des fonds distincts. Le compte rendu de livraison conserve les résultats des parcours isolés. [Preuves de recette](PRODUCTION_TEST_REPORT.md)
 
 ## Ordre de reprise convenu le 3 décembre 2026
 
@@ -27,7 +27,7 @@ Le contrôle de fin d’étape du brief V3 détermine l’ordre des travaux ci-d
 | Priorité V3 | Travail | Condition de reprise ou preuve attendue |
 |---|---|---|
 | Étape 1 | Expédition et réception du courrier transactionnel | Confirmer l’identité d’envoi existante, son authentification et les boîtes de recette. Vérifier la lisibilité et l’action jusqu’à la confirmation et la récupération sur trois fournisseurs. Rapprocher le signalement visuel de son message original. |
-| Étape 1 | Paiement de test | L’administrateur fournit au déploiement isolé un accès au sandbox TaskMatch. Conserver les preuves d’encaissement, versement, annulation et remboursement d’essai, et du rejeu sans double effet. |
+| Étape 1 | Paiement de test | Utiliser depuis le déploiement isolé le sandbox partagé déjà autorisé pour TaskMatch. Conserver les preuves d’encaissement, versement, annulation et remboursement d’essai, et du rejeu sans double effet. |
 | Étape 1 | Connexion des comptes de recette en production | Le contrôle actuel refuse toute session de compte marqué comme fixture en production. Avant tout essai de connexion, rattacher les trois parcours à un environnement réellement isolé des données et des paiements de production. Vérifier leur exclusion des statistiques et l’absence d’alerte commerciale sur ces comptes. |
 | Étape 2 | Première action sur les trois parcours et 15 brouillons de missions du groupe | Ouvrir après validation de l’étape 1. Tester avec une personne extérieure. Sega approuve séparément budget et publication. |
 | Étape 3 | Mesure commerciale et registre commun | Ouvrir après validation de l’étape 2. Contrôler une lecture agrégée depuis chacun des deux connecteurs, la réservation exclusive d’un domaine et la révocation. |

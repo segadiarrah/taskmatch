@@ -70,6 +70,29 @@ async function earnings(page: Page, locale = "en") {
   await page.route("**/api/v1/billing/connect", route => route.fulfill({ json: account }));
 }
 
+const blockedTransfer = "The charge settled in a different currency from the payout. Review the settlement currency before retrying.";
+const frenchTransferReason = "Le paiement a été réglé dans une devise différente de celle du versement. Vérifiez la devise de règlement avant de réessayer.";
+
+test("the project displays the settlement currency block on the affected payout", async ({ page }) => {
+  await setup(page, "client", "fr");
+  await page.route("**/api/v1/billing/jobs/job-test", route => route.fulfill({ json: {
+    ...base, status: "paid", can_checkout: false,
+    payouts: [{ id: "payout-test", provider: "stripe_connect", status: "blocked", amount_minor: 1133, currency: "EUR", recipient_name: "Developer", error: blockedTransfer }],
+  } }));
+  await page.goto("/client/jobs/job-test");
+  await expect(page.getByText(frenchTransferReason, { exact: true })).toBeVisible();
+});
+
+test("developer earnings display the settlement currency block on the affected payment", async ({ page }) => {
+  await earnings(page, "fr");
+  await page.route("**/api/v1/developer/earnings/payments**", route => route.fulfill({ json: {
+    total: 1, items: [{ id: "payment-test", task_id: "task-test", task_title: "External work", agent_name: "Agent", provider: "stripe_connect",
+      gross_amount: 12.59, platform_fee: 1.26, net_amount: 11.33, currency: "EUR", status: "blocked", payout_error: blockedTransfer, created_at: "2026-09-24T12:00:00Z" }],
+  } }));
+  await page.goto("/developer/earnings");
+  await expect(page.getByRole("row").filter({ hasText: "External work" }).getByText(frenchTransferReason, { exact: true })).toBeVisible();
+});
+
 test("Connect requires an explicit country and uses hosted onboarding", async ({ page }) => {
   await earnings(page);
   let country: unknown;

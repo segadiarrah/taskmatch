@@ -240,9 +240,24 @@ const messageCodes: Record<string, keyof typeof copy.en> = {
   "Incorrect email or password": "credentials",
 };
 
+const settlementCurrencyError: Record<Locale, string> = {
+  en: "The charge settled in a different currency from the payout. Review the settlement currency before retrying.",
+  fr: "Le paiement a été réglé dans une devise différente de celle du versement. Vérifiez la devise de règlement avant de réessayer.",
+  zh: "这笔交易的结算币种与转账币种不同。请核对结算币种后再重试。",
+  es: "El cobro se liquidó en una moneda distinta de la prevista para el pago al beneficiario. Comprueba la moneda de liquidación antes de volver a intentarlo.",
+  pt: "A cobrança foi liquidada em uma moeda diferente da prevista para o repasse. Confira a moeda de liquidação antes de tentar novamente.",
+};
+
+/** Payment records can also contain free-form diagnostics. Only translate a recognized reason. */
+export function knownPayoutError(message: string, locale: Locale): string | undefined {
+  return message === settlementCurrencyError.en ? settlementCurrencyError[locale] : undefined;
+}
+
 /** The original server body stays on ApiError for diagnostics; visible prose is localized. */
 export function localizeApiError(message: string, locale: Locale): string {
   if (locale === "en") return message;
+  const payoutError = knownPayoutError(message, locale);
+  if (payoutError) return payoutError;
   const c = copy[locale];
   const code = messageCodes[message.replace(/\.$/, "")];
   if (code) return c[code];
