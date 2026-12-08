@@ -101,13 +101,13 @@ for (const locale of locales) {
     await expect(page.getByTestId("admin-original-metrics")).toBeVisible();
     await expect(page.getByTestId("ai-operations").locator('a[href="/admin/jobs"]')).toBeVisible();
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    await expect(page.getByText("fixture-version", { exact: true })).toBeVisible();
+    await expect(page.getByText("1234567", { exact: true })).toBeVisible();
+    expect(requests).toContain("GET /admin/release");
     await panel.getByTestId("review-human-missions").click();
     await expect(page).toHaveURL(/\/human-tasks\?view=review$/);
     await expect(page.getByRole("heading", { name: humanCopy[locale].reviewMissions, exact: true })).toBeVisible();
     await expect(page.getByRole("heading", { name: humanCopy[locale].reviewWorkers, exact: true })).toBeVisible();
-    await expect(page.getByText("fixture-version", { exact: true })).toBeVisible();
-    await expect(page.getByText("1234567", { exact: true })).toBeVisible();
-    expect(requests).toContain("GET /admin/release");
     expect(requests).toContain("GET /worker-portal/admin/overview");
     expect(requests.every(path => path.startsWith("GET "))).toBe(true);
   });

@@ -49,3 +49,13 @@ test("a link can be requested again after an expired confirmation", async ({ pag
   await page.getByRole("button", { name: "Envoyer un lien" }).click();
   await expect(page.getByRole("status")).toContainText("consultez votre messagerie");
 });
+
+test("a truncated verification link offers a fresh request after API validation", async ({ page }) => {
+  await page.route("**/api/v1/auth/account-email/availability", r => r.fulfill({ json: { available: true } }));
+  await page.route("**/api/v1/auth/account-email/confirm", r => r.fulfill({
+    status: 422, json: { detail: [{ loc: ["body", "token"], type: "string_too_short" }] },
+  }));
+  await page.goto("/account-access?lang=fr&action=verify#truncated");
+  await page.getByRole("button", { name: "Confirmer", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Demander un nouveau lien" })).toBeVisible({ timeout: 2000 });
+});

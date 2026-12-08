@@ -10,6 +10,16 @@ import { parsePublicIntent, authIntentHref } from "@/lib/public-intent";
 
 const hideLoadingWithoutScripts = ".account-access-loading{display:none}";
 
+function invalidLink(error: unknown): boolean {
+  if (!(error instanceof ApiError)) return false;
+  if (error.status === 400) return true;
+  const body = error.body;
+  if (error.status !== 422 || !body || typeof body !== "object" || !("detail" in body)) return false;
+  return Array.isArray(body.detail) && body.detail.some(issue =>
+    Array.isArray(issue?.loc) && issue.loc[0] === "body" && issue.loc[1] === "token"
+  );
+}
+
 export default function AccountAccess() {
   const { locale } = useTranslation();
   const c = accountEmailCopy[locale];
@@ -49,7 +59,7 @@ export default function AccountAccess() {
       }
     } catch (error) {
       if (!token && error instanceof ApiError && error.status === 503) setSending("disabled");
-      setResult(token && error instanceof ApiError && error.status === 400 ? "invalid" : "error");
+      setResult(token && invalidLink(error) ? "invalid" : "error");
     }
   }
 

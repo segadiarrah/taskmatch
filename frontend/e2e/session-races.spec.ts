@@ -2,6 +2,12 @@ import { expect, test, type Route } from "@playwright/test";
 
 const admin = { id: "admin", email: "admin@example.com", full_name: "Admin", role: "admin", is_active: true, created_at: "2026-01-01T00:00:00Z" };
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/v1/admin/release", route => route.fulfill({
+    json: { version: "fixture-release", account_email_configured: false },
+  }));
+});
+
 for (const status of [401, 403, 503]) {
   test(`a delayed session lookup ${status} preserves a newer login`, async ({ page }) => {
     await page.addInitScript(() => {
