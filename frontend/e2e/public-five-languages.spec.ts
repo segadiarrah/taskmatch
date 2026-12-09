@@ -84,7 +84,7 @@ for (const scenario of [
     await page.route(`**/api/v1/auth/${scenario.endpoint}`, route => route.fulfill({ status: scenario.status, json: { detail: scenario.detail } }));
     await page.goto(scenario.path);
     if (scenario.path === "/register") await page.getByLabel("Nome completo", { exact: true }).fill("Ana Teste");
-    await page.getByLabel(scenario.path === "/register" ? "Endereço de e-mail" : "E-mail ou nome de administrador", { exact: true }).fill("ana@example.test");
+    await page.getByLabel("Endereço de e-mail", { exact: true }).fill("ana@example.test");
     await page.getByLabel("Senha", { exact: true }).fill("test-password");
     await page.getByRole("button", { name: scenario.path === "/register" ? "Criar conta" : "Entrar", exact: true }).click();
     await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText(scenario.expected);
@@ -96,7 +96,7 @@ test("public forms validate in Portuguese without browser-language messages", as
   await page.addInitScript(() => localStorage.setItem("taskmatch_locale", "pt"));
   await page.goto("/login");
   await page.getByRole("button", { name: "Entrar", exact: true }).click();
-  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText("Preencha o e-mail ou nome de administrador e a senha.");
+  await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText("Preencha o endereço de e-mail e a senha.");
   await page.goto("/register");
   await page.getByRole("button", { name: "Criar conta", exact: true }).click();
   await expect(page.locator('[role="alert"]:not(#__next-route-announcer__)')).toHaveText("Preencha o nome, o e-mail e a senha.");

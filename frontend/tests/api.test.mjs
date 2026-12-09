@@ -36,11 +36,25 @@ test("network and server failures preserve the session", async () => {
   assert.equal(localStorage.getItem("auth_token"), "test-token");
 });
 
-test("unauthorized response clears credentials and redirects to login", async () => {
+test("an expired session is cleared and announced, without leaving the page", async () => {
+  // A stale token on a public page or a reset link must not throw the visitor to /login.
+  const events = [];
+  window.location.pathname = "/account-access";
+  window.dispatchEvent = (event) => events.push(event.type);
   globalThis.fetch = async () => Response.json({ detail: "Expired" }, { status: 401 });
-  await assert.rejects(api.apiGet("/v1/jobs"), /Expired/);
+  await assert.rejects(api.apiGet("/v1/auth/me"), /Expired/);
   assert.equal(localStorage.getItem("auth_token"), null);
-  assert.equal(window.location.href, "/login");
+  assert.equal(window.location.href, "");
+  assert.deepEqual(events, [api.SESSION_EXPIRED_EVENT]);
+});
+
+test("a refused request sent without a session announces nothing", async () => {
+  const events = [];
+  localStorage.removeItem("auth_token");
+  window.dispatchEvent = (event) => events.push(event.type);
+  globalThis.fetch = async () => Response.json({ detail: "Not authenticated" }, { status: 401 });
+  await assert.rejects(api.apiGet("/v1/auth/me"));
+  assert.deepEqual(events, []);
 });
 
 test("a delayed unauthorized response preserves a newer login", async () => {

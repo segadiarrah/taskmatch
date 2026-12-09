@@ -75,3 +75,49 @@ test("campaign storage and registration tags respect optional measurement consen
     assert.equal(data.size, 0);
   } finally { delete globalThis.window; consent = false; }
 });
+
+test("a return path survives login only when it stays on this site", () => {
+  const { safeNextPath, authIntentHref: href } = module.exports;
+  for (const path of ["/human-tasks?view=work", "/client/jobs/42", "/activity#feed", "/developer/agents/new?step=2"]) {
+    assert.equal(safeNextPath(path), path);
+    assert.equal(postAuthDestination("client", "project", { next: path }), path);
+  }
+  for (const value of [
+    "https://evil.test/x", "//evil.test", "///evil.test", "/\\evil.test", "\\\\evil.test", "/\\/evil.test",
+    "javascript:alert(1)", "evil.test", " /client", "/client\n", "/cli\tent", "http:/evil.test",
+    "/login", "/login?next=/client", "/register?intent=work", "", null, undefined, "/" + "a".repeat(3000),
+  ]) {
+    assert.equal(safeNextPath(value), null, String(value));
+    assert.equal(postAuthDestination("client", null, { next: value }), "/client");
+  }
+  // The encoded CR/LF stays an inert path segment on this site.
+  assert.equal(safeNextPath("/%0d%0aSet-Cookie:x"), "/%0d%0aSet-Cookie:x");
+  assert.equal(href("login", "work", "/human-tasks?view=work"), "/login?intent=work&next=%2Fhuman-tasks%3Fview%3Dwork");
+  assert.equal(href("login", null, "https://evil.test"), "/login");
+});
+
+test("returning workers land on their worker space whatever the login path", () => {
+  // New tab, no URL intent, nothing remembered: the account's own intent decides.
+  assert.equal(postAuthDestination("client", null, { accountIntent: "work" }), "/human-tasks?view=work");
+  assert.equal(postAuthDestination("client", null, { accountIntent: "project" }), "/client");
+  assert.equal(postAuthDestination("agent_developer", null, { accountIntent: "executor" }), "/developer");
+  assert.equal(postAuthDestination("admin", null, { accountIntent: "work" }), "/admin");
+  // An explicit entry point and a return path still win.
+  assert.equal(postAuthDestination("client", "mission", { accountIntent: "work" }), "/human-tasks?view=request");
+  assert.equal(postAuthDestination("client", null, { accountIntent: "work", next: "/activity" }), "/activity");
+  // A role mismatch falls back to the worker home, not to the client dashboard.
+  assert.equal(postAuthDestination("client", "executor", { accountIntent: "work" }), "/human-tasks?view=work");
+});
+
+test("a return path that normalises to another site is refused", () => {
+  const { safeNextPath } = module.exports;
+  for (const value of [
+    "/.//evil.example", "/x/..//evil.example", "//evil.example", "/\\evil.example", "/%2f/evil.example", "/%2F/evil.example",
+    "/%5cevil.example", "/%5Cevil.example", "/%2e%2e//evil.example", "/x/%2E/y", "https://evil.example", "javascript:alert(1)",
+    "/client/\tjobs", "/client\n/jobs", "", "/.", "/x/..", "/./client", "/x/../client",
+  ]) {
+    assert.equal(safeNextPath(value), null, JSON.stringify(value));
+    assert.equal(postAuthDestination("client", null, { next: value }), "/client", JSON.stringify(value));
+  }
+  for (const path of ["/human-tasks?view=profile", "/client/jobs/123#quote", "/client/jobs/v1.2"]) assert.equal(safeNextPath(path), path);
+});

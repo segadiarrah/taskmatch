@@ -11,19 +11,29 @@ from sqlalchemy.orm import lazyload
 
 from app.services.mail_worker import contact_transport_available
 from app.core.database import get_db
+from app.core.deps import get_current_active_user
 from app.core.security import hash_password
 from app.middleware.audit import log_audit
 from app.models.account_email import AccountEmail
 from app.models.user import User
-from app.services.account_email import link_token, queue_account_email
+from app.services.account_email import account_mail_allowed, link_token, pending_verification, queue_account_email
 
 router = APIRouter()
 database = Depends(get_db, scope="function")
 
 
+Language = Literal["en", "fr", "es", "pt", "zh"]
+
+
 class RequestLink(BaseModel):
     email: EmailStr
     purpose: Literal["verify", "reset"]
+    # The language of the page the request comes from, so the mail matches it.
+    language: Language | None = None
+
+
+class OwnLink(BaseModel):
+    language: Language | None = None
 
 
 class ConfirmLink(BaseModel):
@@ -45,8 +55,41 @@ async def request_link(body: RequestLink, db=database):
     user = await db.scalar(select(User).options(lazyload("*")).where(
         func.lower(User.email) == body.email.lower(), User.is_active.is_(True)).with_for_update())
     if user and (body.purpose == "reset" or not user.email_verified_at):
-        await queue_account_email(db, user, body.purpose)
+        await queue_account_email(db, user, body.purpose, body.language)
+    # Identical answer whether or not the address has an account, or was just sent a link.
     return {"accepted": True}
+
+
+async def _own_state(db, user) -> dict:
+    sent, retry = await pending_verification(db, user)
+    return {"verified": user.email_verified_at is not None,
+            "available": contact_transport_available("verify") and account_mail_allowed(user),
+            "sent_at": sent, "retry_after": retry}
+
+
+@router.get("/account-email/mine", summary="Confirmation state of the signed-in account's address")
+async def own_link_state(response: Response, user=Depends(get_current_active_user), db=database):
+    response.headers["Cache-Control"] = "private, no-store"
+    return await _own_state(db, user)
+
+
+@router.post("/account-email/mine", summary="Send the signed-in account its confirmation link")
+async def send_own_link(body: OwnLink, user=Depends(get_current_active_user), db=database):
+    """The signed-in person never retypes the address: the link goes to the account's own.
+
+    Unlike the public request, the answer says whether a link was just sent, since
+    the caller already proved who they are.
+    """
+    if not contact_transport_available("verify"):
+        raise HTTPException(503, "Account email delivery unavailable")
+    user = await db.scalar(select(User).options(lazyload("*")).where(User.id == user.id).with_for_update())
+    state = "verified"
+    if not user.email_verified_at:
+        state, _ = await queue_account_email(db, user, "verify", body.language)
+        if state == "skipped":
+            raise HTTPException(503, "Account email delivery unavailable")
+        await db.flush()
+    return {**await _own_state(db, user), "state": "sent" if state == "queued" else state}
 
 
 @router.post("/account-email/confirm")

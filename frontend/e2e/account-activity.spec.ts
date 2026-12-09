@@ -5,7 +5,8 @@ test("requester can try the isolated budget exercise and change real in-app pref
   const c = activityCopy.fr;
   let muted: string[] = [];
   await page.addInitScript(() => { localStorage.setItem("taskmatch_locale", "fr"); localStorage.setItem("auth_token", "local-fixture"); });
-  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "test", role: "client", full_name: "Local user", is_active: true } }));
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "test", role: "client", full_name: "Local user", is_active: true, email_verified: false } }));
+  await page.route("**/api/v1/auth/account-email/mine", route => route.fulfill({ json: { verified: false, available: false, sent_at: null, retry_after: 0 } }));
   await page.route("**/api/v1/account/activity", route => route.fulfill({ json: {
     track: "agent", email_verified: false, account_email_configured: false, steps: { identity: true }, categories: ["signup", "assignment"], agent_id: null, muted, events: [],
   } }));
@@ -17,7 +18,7 @@ test("requester can try the isolated budget exercise and change real in-app pref
   page.on("request", req => { if (req.method() === "POST" && /human-tasks|billing|principals/.test(req.url())) demoWrites++; });
   await page.goto("/activity");
   await expect(page.getByRole("heading", { name: c.title })).toBeVisible();
-  await expect(page.getByText("Votre adresse e-mail reste à confirmer.")).toBeVisible();
+  await expect(page.getByText("Votre adresse e-mail reste à confirmer.", { exact: false })).toBeVisible();
   await expect(page.getByRole("link", { name: "Contacter l’assistance", exact: true })).toHaveAttribute("href", "/company/contact?lang=fr");
   await page.locator("#local-demo summary").click();
   await page.getByLabel(c.request, { exact: true }).fill("Visite locale de démonstration");

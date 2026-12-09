@@ -7,6 +7,10 @@ import { BookOpen, CheckCircle2, Mail, MessageSquare, Phone } from "lucide-react
 import { CardGrid, PageHero } from "@/components/public/page-shell";
 import { Reveal } from "@/components/public/motion";
 import { useTranslation } from "@/lib/i18n";
+import { CONTACT_FIELDS, emailLooksComplete, fieldProblems } from "@/lib/account-forms";
+
+// The monitored operator mailbox, also shown beside the form.
+const CONTACT_MAILBOX = "sega@tauraco.ai";
 
 type Copy = {
   eyebrow: string;
@@ -28,6 +32,10 @@ type Copy = {
   rateLimited: string;
   required: string;
   invalidEmail: string;
+  missingDomain: string;
+  singleLine: string;
+  checkFields: string;
+  unavailable: string;
   sentTitle: string;
   sentBody: string;
   another: string;
@@ -62,6 +70,10 @@ const COPY: Record<"en" | "fr" | "es" | "zh" | "pt", Copy> = {
     another: "Send another message",
     required: "Complete all fields before sending your message.",
     invalidEmail: "Enter a valid email address.",
+    missingDomain: "Incomplete email address: the end of the domain is missing (.com, .org…).",
+    singleLine: "Keep the name and the subject on one line, without line breaks.",
+    checkFields: "Check the form fields, then send the message again.",
+    unavailable: "The form cannot pass on messages right now. Write to us directly at",
   },
   fr: {
     eyebrow: "Contact",
@@ -91,6 +103,10 @@ const COPY: Record<"en" | "fr" | "es" | "zh" | "pt", Copy> = {
     another: "Envoyer un autre message",
     required: "Remplissez tous les champs avant d’envoyer votre message.",
     invalidEmail: "Saisissez une adresse e-mail valide.",
+    missingDomain: "Adresse e-mail incomplète\u00a0: il manque la fin du domaine (.fr, .com…).",
+    singleLine: "Le nom et l’objet doivent tenir sur une seule ligne, sans retour à la ligne.",
+    checkFields: "Vérifiez les champs du formulaire, puis renvoyez le message.",
+    unavailable: "Le formulaire ne peut pas transmettre de message pour le moment. Écrivez-nous directement à",
   },
   es: {
     eyebrow: "Contacto",
@@ -120,6 +136,10 @@ const COPY: Record<"en" | "fr" | "es" | "zh" | "pt", Copy> = {
     another: "Enviar otro mensaje",
     required: "Completa todos los campos antes de enviar tu mensaje.",
     invalidEmail: "Introduce un correo electrónico válido.",
+    missingDomain: "Correo incompleto: falta la terminación del dominio (.es, .com…).",
+    singleLine: "El nombre y el asunto deben ocupar una sola línea, sin saltos de línea.",
+    checkFields: "Revisa los campos del formulario y vuelve a enviar el mensaje.",
+    unavailable: "El formulario no puede transmitir mensajes en este momento. Escríbenos directamente a",
   },
   zh: {
     eyebrow: "联系",
@@ -149,6 +169,10 @@ const COPY: Record<"en" | "fr" | "es" | "zh" | "pt", Copy> = {
     another: "再发一条信息",
     required: "请填写所有字段后再发送信息。",
     invalidEmail: "请输入有效的邮箱地址。",
+    missingDomain: "邮箱地址不完整：缺少域名后缀（如 .com、.cn）。",
+    singleLine: "姓名和主题须写在一行内，不能换行。",
+    checkFields: "请检查表单各项后重新发送。",
+    unavailable: "表单暂时无法转发信息。请直接发送邮件至",
   },
   pt: {
     eyebrow: "Contato",
@@ -190,6 +214,10 @@ const COPY: Record<"en" | "fr" | "es" | "zh" | "pt", Copy> = {
     another: "Enviar outra mensagem",
     required: "Preencha todos os campos antes de enviar a mensagem.",
     invalidEmail: "Digite um endereço de e-mail válido.",
+    missingDomain: "E-mail incompleto: falta a terminação do domínio (.pt, .com…).",
+    singleLine: "O nome e o assunto devem caber numa só linha, sem quebras de linha.",
+    checkFields: "Verifique os campos do formulário e envie a mensagem novamente.",
+    unavailable: "O formulário não consegue transmitir mensagens neste momento. Escreva-nos diretamente para",
   },
 };
 
@@ -205,6 +233,7 @@ export default function ContactPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unavailable, setUnavailable] = useState(false);
   const [form, setForm] = useState({ name: "", email: "", subject: "", message: "" });
 
   return (
@@ -224,7 +253,7 @@ export default function ContactPage() {
             <Reveal delay={120} className="mt-6 rounded-lg border border-ink-700 bg-ink-900 p-6">
               <h2 className="text-xl font-semibold text-ink-50">{c.asideTitle}</h2>
               <p className="mt-3 text-sm leading-7 text-ink-300">{c.asideBody1}</p>
-              <a className="text-sm text-signal-400 underline" href="mailto:sega@tauraco.ai">sega@tauraco.ai</a>
+              <a className="text-sm text-signal-400 underline" href={`mailto:${CONTACT_MAILBOX}`}>{CONTACT_MAILBOX}</a>
               <p className="mt-3 text-sm leading-7 text-ink-300">{c.asideBody2}</p>
             </Reveal>
           </div>
@@ -251,12 +280,13 @@ export default function ContactPage() {
                 onSubmit={async (e) => {
                   e.preventDefault();
                   setError(null);
+                  setUnavailable(false);
                   if (Object.values(form).some(value => !value.trim())) {
                     setError(c.required);
                     return;
                   }
-                  if (!e.currentTarget.querySelector<HTMLInputElement>('input[type="email"]')?.validity.valid) {
-                    setError(c.invalidEmail);
+                  if (!emailLooksComplete(form.email)) {
+                    setError(form.email.includes("@") ? c.missingDomain : c.invalidEmail);
                     return;
                   }
                   setSubmitting(true);
@@ -269,6 +299,13 @@ export default function ContactPage() {
                     if (response.status === 202 && (await response.json()).status === "queued") {
                       setSubmitted(true);
                       setForm({ name: "", email: "", subject: "", message: "" });
+                    } else if (response.status === 503) {
+                      // No queue to retry into: give the mailbox instead of "try again later".
+                      setUnavailable(true);
+                    } else if (response.status === 422) {
+                      const problems = fieldProblems(await response.json().catch(() => null), CONTACT_FIELDS, form);
+                      setError(problems.email ? (problems.email === "missingDomain" ? c.missingDomain : c.invalidEmail)
+                        : problems.name || problems.subject ? c.singleLine : c.checkFields);
                     } else {
                       setError(response.status === 429 ? c.rateLimited : c.errorMsg);
                     }
@@ -321,6 +358,9 @@ export default function ContactPage() {
                 <input name="website" type="text" hidden tabIndex={-1} autoComplete="off" aria-hidden="true"
                   value={website} onChange={event => setWebsite(event.target.value)} />
                 {error ? <p role="alert" className="text-sm text-danger">{error}</p> : null}
+                {unavailable ? <p role="alert" className="text-sm text-danger">{c.unavailable}{" "}
+                  <a className="font-semibold underline" href={`mailto:${CONTACT_MAILBOX}?subject=${encodeURIComponent(form.subject)}&body=${encodeURIComponent(form.message)}`}>{CONTACT_MAILBOX}</a>
+                </p> : null}
                 <button
                   type="submit"
                   className="inline-flex h-12 items-center justify-center rounded-md bg-signal-500 px-7 text-sm font-semibold text-ink-950 transition-all hover:bg-signal-400 hover:shadow-glow-sm disabled:opacity-50"

@@ -98,6 +98,28 @@ class UserResponse(BaseModel):
     created_at: datetime
 
 
+PUBLIC_INTENTS = {"project", "work", "executor", "mission", "agent"}
+
+
+class SessionUserResponse(UserResponse):
+    """The signed-in person's own profile, with what the application shell needs.
+
+    Only ``GET /auth/me`` returns it: the signup intent and verification state are
+    never part of the profile other people (administrators) list.
+    """
+
+    intent: Optional[str] = None
+    email_verified: bool = False
+
+    @classmethod
+    def for_user(cls, user) -> "SessionUserResponse":
+        intent = (user.registration_attribution or {}).get("intent")
+        return cls.model_validate(user).model_copy(update={
+            "intent": intent if intent in PUBLIC_INTENTS else None,
+            "email_verified": user.email_verified_at is not None,
+        })
+
+
 class UserUpdate(BaseModel):
     """Schema for partially updating a user profile."""
 
@@ -107,6 +129,28 @@ class UserUpdate(BaseModel):
     organization_name: Optional[str] = Field(
         None, max_length=256, description="Updated organization"
     )
+
+    @field_validator("full_name")
+    @classmethod
+    def validate_name(cls, value: Optional[str]) -> str:
+        # A name is required on the account: it can be changed, never removed.
+        value = (value or "").strip()
+        if not value:
+            raise ValueError("Full name cannot be blank")
+        return value
+
+    @field_validator("organization_name")
+    @classmethod
+    def optional_organization(cls, value: Optional[str]) -> Optional[str]:
+        value = (value or "").strip()
+        return value or None
+
+
+class PasswordChange(BaseModel):
+    """A signed-in password change. The current password is always required."""
+
+    current_password: str = Field(..., min_length=1, max_length=128)
+    new_password: str = Field(..., min_length=8, max_length=128)
 
 
 class Token(BaseModel):

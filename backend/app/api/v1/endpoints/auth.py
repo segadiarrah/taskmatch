@@ -18,7 +18,9 @@ from app.core.security import create_access_token, hash_password, verify_passwor
 from app.middleware.audit import log_audit
 from app.models.mail import MailOutbox
 from app.models.user import User, UserRole
-from app.schemas.user import SIGNUP_CONTEXT, Token, UserCreate, UserResponse
+from app.schemas.user import (
+    SIGNUP_CONTEXT, PasswordChange, SessionUserResponse, Token, UserCreate, UserResponse,
+)
 from app.services import measurement
 from app.services.registration import fixture_access_disabled, public_origin, signup_notice_fields
 
@@ -149,11 +151,54 @@ async def login(
 
 @router.get(
     "/me",
-    response_model=UserResponse,
+    response_model=SessionUserResponse,
     summary="Get current user profile",
 )
 async def get_me(
     current_user: User = Depends(get_current_active_user),
-) -> UserResponse:
-    """Return the authenticated user's profile."""
-    return UserResponse.model_validate(current_user)
+) -> SessionUserResponse:
+    """Return the authenticated user's own profile, with the signup intent the shell routes by."""
+    return SessionUserResponse.for_user(current_user)
+
+
+@router.post(
+    "/password",
+    response_model=Token,
+    summary="Change the password of the signed-in account",
+)
+async def change_password(
+    body: PasswordChange,
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> Token:
+    """Replace the password after checking the current one.
+
+    Every other session of the account is signed out; the caller receives a fresh
+    token so the session that made the change stays open.
+    """
+    user = await db.scalar(select(User).options(lazyload("*")).where(User.id == current_user.id).with_for_update())
+    if user is None or not verify_password(body.current_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+    if verify_password(body.new_password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Choose a password different from the current one",
+        )
+    user.hashed_password = hash_password(body.new_password)
+    user.session_version += 1
+    await db.flush()
+    await log_audit(
+        db,
+        actor_type="user",
+        actor_id=str(user.id),
+        action="password_change",
+        entity_type="user",
+        entity_id=str(user.id),
+        payload={},
+    )
+    return Token(access_token=create_access_token(
+        data={"sub": str(user.id), "role": str(user.role), "sv": user.session_version},
+    ))

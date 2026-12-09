@@ -54,7 +54,7 @@ export default function AccountAccess() {
         setResult("completed");
         setToken("");
       } else {
-        const response = await apiPost<{ accepted: boolean }>("/v1/auth/account-email/request", { email: form.get("email"), purpose });
+        const response = await apiPost<{ accepted: boolean }>("/v1/auth/account-email/request", { email: form.get("email"), purpose, language: locale });
         setResult(response?.accepted === true ? "requested" : "error");
       }
     } catch (error) {

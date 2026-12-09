@@ -20,16 +20,70 @@ export function intentDestination(intent: PublicIntent): string {
   }[intent];
 }
 
-export function authIntentHref(page: "login" | "register", intent: PublicIntent | null): string {
-  return `/${page}${intent ? `?intent=${intent}` : ""}`;
+export function authIntentHref(page: "login" | "register", intent: PublicIntent | null, next?: string | null): string {
+  const params = new URLSearchParams();
+  if (intent) params.set("intent", intent);
+  const target = safeNextPath(next);
+  if (target) params.set("next", target);
+  const query = params.toString();
+  return `/${page}${query ? `?${query}` : ""}`;
 }
 
 export function registrationRole(intent: PublicIntent | null): "client" | "agent_developer" {
   return intent === "executor" ? "agent_developer" : "client";
 }
 
-export function postAuthDestination(role: string, intent: PublicIntent | null): string {
-  const dashboard = role === "admin" ? "/admin" : role === "agent_developer" ? "/developer" : "/client";
+const NEXT_BASE = "https://taskmatch.invalid";
+// Pages that only make sense signed out: returning there after login would loop.
+const SIGNED_OUT_PAGES = /^\/(?:login|register)(?:[/?#]|$)/;
+const FORBIDDEN_CHARACTERS = /[\\\s\u0000-\u001f\u007f]/;
+// Encoded slashes, backslashes and dots are refused rather than interpreted.
+const ENCODED_SEPARATORS = /%(?:2f|5c|2e)/i;
+const DOT_SEGMENT = /(?:^|\/)\.{1,2}(?:\/|$)/;
+
+/** Exactly one leading "/", followed by something that is neither "/" nor "\\". */
+function isLocalPath(value: string): boolean {
+  return value.startsWith("/") && !/^\/[/\\]/.test(value) && !FORBIDDEN_CHARACTERS.test(value);
+}
+
+/**
+ * Return path kept across login. Only a same-origin relative path is accepted:
+ * anything with a scheme, a host ("//host", "/\\host"), a backslash, spaces,
+ * control characters, dot segments or encoded separators is refused, and the
+ * normalised result is checked again, so the login page can never send a
+ * person to another site. Every consumer of `next` goes through this function.
+ */
+export function safeNextPath(value: string | null | undefined): string | null {
+  if (typeof value !== "string" || value.length > 2048 || !isLocalPath(value)) return null;
+  if (ENCODED_SEPARATORS.test(value) || DOT_SEGMENT.test(value.split(/[?#]/, 1)[0])) return null;
+  let url: URL;
+  try { url = new URL(value, NEXT_BASE); } catch { return null; }
+  if (url.origin !== NEXT_BASE) return null;
+  const path = url.pathname + url.search + url.hash;
+  if (!isLocalPath(path) || SIGNED_OUT_PAGES.test(path)) return null;
+  return path;
+}
+
+/** Where a returning person lands when nothing more specific was asked. */
+export function accountHome(role: string, accountIntent?: string | null): string {
+  if (role === "admin") return "/admin";
+  // People who signed up to offer their work keep their worker space as home.
+  if (accountIntent === "work") return intentDestination("work");
+  return role === "agent_developer" ? "/developer" : "/client";
+}
+
+/**
+ * After login or sign-up: a valid return path first, then the entry point the
+ * person just chose, then the home of the journey the account was opened for.
+ */
+export function postAuthDestination(
+  role: string,
+  intent: PublicIntent | null,
+  options: { next?: string | null; accountIntent?: string | null } = {},
+): string {
+  const target = safeNextPath(options.next);
+  if (target) return target;
+  const dashboard = accountHome(role, options.accountIntent);
   if (intent === "project" && role !== "client") return dashboard;
   if (intent === "executor" && role !== "agent_developer") return dashboard;
   return intent ? intentDestination(intent) : dashboard;

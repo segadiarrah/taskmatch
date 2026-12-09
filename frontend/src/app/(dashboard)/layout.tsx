@@ -2,7 +2,7 @@
 import { activityCopy } from "@/lib/activity-copy";
 
 import { growthCopy } from "@/lib/growth-copy";
-import React, { Suspense, useState, useEffect } from "react";
+import React, { Suspense, useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import { useRouter, usePathname, useSearchParams } from "next/navigation";
 import { useAuth } from "@/lib/auth";
@@ -12,6 +12,8 @@ import { displayCopy } from "@/lib/display-copy";
 import type { Locale } from "@/lib/locales";
 import { dashboardActionsCopy } from "@/lib/dashboard-actions-copy";
 import { authIntentHref } from "@/lib/public-intent";
+import { accountSettingsCopy } from "@/lib/account-settings-copy";
+import { EmailConfirmation } from "./account/email-confirmation";
 import { DataLoadError } from "@/components/dashboard/data-load-error";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -36,6 +38,7 @@ import {
   Layers,
   Handshake,
   UserRound,
+  Settings,
 } from "lucide-react";
 
 interface NavItem {
@@ -45,6 +48,8 @@ interface NavItem {
   roles: string[];
   human?: boolean;
 }
+
+const ACCOUNT_PATH = "/account";
 
 /* Les libellés suivent la langue courante : la liste ne peut pas être figée
    au chargement du module. */
@@ -66,6 +71,7 @@ const buildNavItems = (t: (key: string) => string, locale: Locale): NavItem[] =>
   { label: growthCopy[locale].title, href:"/admin/growth", icon:Layers, roles:["admin"] },
   { label: growthCopy[locale].invite, href:"/referrals", icon:Handshake, roles:["client","agent_developer"] },
   { label: activityCopy[locale].title, href: "/activity", icon: ListChecks, roles: ["client", "agent_developer", "admin"] },
+  { label: accountSettingsCopy[locale].nav, href: ACCOUNT_PATH, icon: Settings, roles: ["client", "agent_developer", "admin"] },
   { label: t("dashboard.audit"), href: "/admin/audit", icon: ScrollText, roles: ["admin"] },
   { label: dashboardActionsCopy[locale].humanTasks, href: "/human-tasks", icon: Handshake, roles: ["client", "agent_developer", "admin"], human: true },
   { label: dashboardActionsCopy[locale].humanRequest, href: "/human-tasks?view=request", icon: Briefcase, roles: ["client"], human: true },
@@ -96,8 +102,14 @@ function getRoleBadgeVariant(role: string): "default" | "info" | "purple" {
   }
 }
 
-function getRoleLabel(role: string, locale: Locale): string {
-  switch (role) {
+/** People who opened their account to offer their work are not "clients". */
+function isWorker(user: { role: string; intent?: string | null }): boolean {
+  return user.role === "client" && user.intent === "work";
+}
+
+function getRoleLabel(user: { role: string; intent?: string | null }, locale: Locale): string {
+  if (isWorker(user)) return accountSettingsCopy[locale].roleWorker;
+  switch (user.role) {
     case "admin":
       return displayCopy[locale].roleAdmin;
     case "client":
@@ -105,7 +117,7 @@ function getRoleLabel(role: string, locale: Locale): string {
     case "agent_developer":
       return displayCopy[locale].roleDeveloper;
     default:
-      return role;
+      return user.role;
   }
 }
 
@@ -121,11 +133,16 @@ function DashboardLayoutContent({
   const searchParams = useSearchParams();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  // A deliberate logout is not an interrupted visit: no way back to keep.
+  const signingOut = useRef(false);
 
   useEffect(() => {
     if (!isLoading && !isAuthenticated && !authError) {
+      // This page needs a session: sign in, then come back exactly here.
       const view = new URLSearchParams(window.location.search).get("view");
-      router.push(pathname.startsWith("/human-tasks") ? authIntentHref("login", view === "work" ? "work" : view === "agents" ? "agent" : "mission") : "/login");
+      const intent = pathname.startsWith("/human-tasks") ? view === "work" ? "work" : view === "agents" ? "agent" : "mission" : null;
+      if (signingOut.current) return;
+      router.replace(authIntentHref("login", intent, window.location.pathname + window.location.search));
     }
   }, [isLoading, isAuthenticated, authError, router, pathname]);
 
@@ -252,7 +269,8 @@ function DashboardLayoutContent({
         {/* User section at bottom */}
         {!sidebarCollapsed && (
           <div className="border-t border-ink-800 p-3">
-            <div className="flex items-center gap-3">
+            <Link href={ACCOUNT_PATH} onClick={() => setSidebarOpen(false)} title={accountSettingsCopy[locale].nav}
+              className="flex items-center gap-3 rounded-lg p-1 hover:bg-ink-900">
               <Avatar size="sm">
                 <AvatarFallback>{getInitials(user.full_name)}</AvatarFallback>
               </Avatar>
@@ -260,7 +278,7 @@ function DashboardLayoutContent({
                 <p className="truncate text-sm font-medium text-ink-100">{user.full_name}</p>
                 <p className="truncate font-mono text-xs text-ink-500">{user.email}</p>
               </div>
-            </div>
+            </Link>
           </div>
         )}
       </aside>
@@ -280,7 +298,7 @@ function DashboardLayoutContent({
             </button>
             <div className="hidden items-center gap-2 text-sm lg:flex">
               <span className="font-mono text-[11px] uppercase tracking-wider text-ink-500">
-                {getRoleLabel(user.role, locale)}
+                {getRoleLabel(user, locale)}
               </span>
               <span className="text-ink-700">/</span>
               <span className="font-medium text-ink-50">
@@ -291,16 +309,16 @@ function DashboardLayoutContent({
 
           <div className="flex items-center gap-2 sm:gap-3">
             <LanguageSwitcher />
-            <Badge variant={getRoleBadgeVariant(user.role)}>
-              {getRoleLabel(user.role, locale)}
+            <Badge variant={isWorker(user) ? "purple" : getRoleBadgeVariant(user.role)}>
+              {getRoleLabel(user, locale)}
             </Badge>
-            <div className="hidden items-center gap-2 sm:flex">
+            <Link href={ACCOUNT_PATH} title={accountSettingsCopy[locale].nav} className="hidden items-center gap-2 rounded-lg px-1.5 py-1 hover:bg-ink-900 sm:flex">
               <Avatar size="sm">
                 <AvatarFallback>{getInitials(user.full_name)}</AvatarFallback>
               </Avatar>
-              <span className="text-sm font-medium text-ink-200">{user.full_name}</span>
-            </div>
-            <Button variant="ghost" size="sm" onClick={() => { logout(); router.push("/login"); }}>
+              <span className="max-w-[16rem] truncate text-sm font-medium text-ink-200">{user.full_name}</span>
+            </Link>
+            <Button variant="ghost" size="sm" onClick={() => { signingOut.current = true; logout(); router.push("/login"); }}>
               <LogOut className="mr-1 h-4 w-4" />
               <span className="hidden sm:inline">{t("dashboard.logout")}</span>
             </Button>
@@ -309,6 +327,7 @@ function DashboardLayoutContent({
 
         {/* Page content */}
         <main lang={locale} className="min-w-0 flex-1 overflow-y-auto bg-ink-950 p-4 lg:p-7">
+          <EmailConfirmation variant="banner" />
           {children}
         </main>
       </div>

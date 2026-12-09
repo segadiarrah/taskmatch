@@ -55,9 +55,9 @@ test("admin overview failures show recovery instead of fabricated metrics", asyn
   await expect(page.getByText("47", { exact: true })).toHaveCount(0);
 });
 
-test("unauthenticated dashboard access returns to login", async ({ page }) => {
+test("unauthenticated dashboard access returns to login with the way back", async ({ page }) => {
   await page.goto("/client/jobs");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fclient%2Fjobs$/);
 });
 
 test("expired sessions clear the token", async ({ page }) => {
@@ -69,8 +69,19 @@ test("expired sessions clear the token", async ({ page }) => {
   });
   await page.route("**/api/v1/auth/me", (route) => route.fulfill({ status: 401, json: { detail: "Expired" } }));
   await page.goto("/client");
-  await expect(page).toHaveURL(/\/login$/);
+  await expect(page).toHaveURL(/\/login\?next=%2Fclient$/);
   expect(await page.evaluate(() => localStorage.getItem("auth_token"))).toBeNull();
+});
+
+test("an expired session never pulls a visitor off a public page or an account link", async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("auth_token", "expired"));
+  await page.route("**/api/v1/auth/me", (route) => route.fulfill({ status: 401, json: { detail: "Expired" } }));
+  await page.route("**/api/v1/auth/account-email/availability", (route) => route.fulfill({ json: { available: true } }));
+  for (const path of ["/", "/pricing", "/company/contact", "/register?intent=work", "/account-access?action=reset"]) {
+    await page.goto(path);
+    await page.waitForLoadState("networkidle");
+    expect(new URL(page.url()).pathname).toBe(path.split("?")[0]);
+  }
 });
 
 test("admin payments render actual ledger states and preserve them on failed actions", async ({ page }) => {

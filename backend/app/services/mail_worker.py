@@ -73,6 +73,8 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
     elif kind in {"verify", "reset"}:
         from app.services.account_email import render_account_email
         render_account_email(message, kind, payload)
+        # The sending domain has no mailbox: a reply must reach the monitored operator inbox.
+        message["Reply-To"] = _address(settings.CONTACT_TO)
     elif kind == "outreach":
         message["To"] = _address(payload["email"])
         message["Subject"] = payload["subject"]
@@ -161,6 +163,18 @@ def _failure_code(exc: Exception) -> str:
     return "internal"
 
 
+# A link that would expire within this margin is not worth delivering.
+LINK_DELIVERY_MARGIN = timedelta(minutes=1)
+
+
+def _link_expired(payload: dict) -> bool:
+    try:
+        expires = datetime.fromtimestamp(int(payload["expires"]), UTC)
+    except (KeyError, TypeError, ValueError, OverflowError, OSError):
+        return True
+    return expires - LINK_DELIVERY_MARGIN <= datetime.now(UTC)
+
+
 async def process_one(factory=async_session_factory, transport=deliver) -> bool:
     # PostgreSQL releases this row lock if the worker dies. Multiple workers
     # never process the same row concurrently. An ambiguous SMTP handoff after
@@ -171,6 +185,11 @@ async def process_one(factory=async_session_factory, transport=deliver) -> bool:
         ).order_by(MailOutbox.next_attempt_at, MailOutbox.id).limit(1).with_for_update(skip_locked=True))
         if row is None:
             return False
+        if row.kind in {"verify", "reset"} and _link_expired(row.payload):
+            # A late retry would only deliver a dead link; the person can ask for a new one.
+            await db.delete(row)
+            log.info("mail_expired id=%s kind=%s", row.id, row.kind)
+            return True
         outreach = None
         recipient = None
         if row.kind == "signup":
