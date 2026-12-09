@@ -134,11 +134,20 @@ def check_fields(root):
         if field['computed_name'] or not instruction.strip() or unsafe_field(instruction):
             refuse()
 
+    def names_parent() -> None:
+        # Anything that produces text before the parent's first literal word names the parent.
+        parent = open_fields[-1] if open_fields else None
+        if parent and parent['instruction'] and not ''.join(parent['parts']).strip():
+            parent['computed_name'] = True
+
     for element in root.iter():
         tag = element.tag
-        if tag == WORD + 'fldSimple' and unsafe_field(element.get(WORD + 'instr') or ''):
-            refuse()
-        elif tag == WORD + 'instrText':
+        if tag == WORD + 'fldSimple':
+            if unsafe_field(element.get(WORD + 'instr') or ''):
+                refuse()
+            names_parent()
+        elif tag in (WORD + 'instrText', WORD + 'delInstrText'):
+            # A deleted instruction comes back when the tracked change is rejected: same rule.
             text = element.text or ''
             if open_fields:
                 # Text after "separate" is the displayed result, not an instruction.
@@ -149,9 +158,7 @@ def check_fields(root):
         elif tag == WORD + 'fldChar':
             kind = element.get(WORD + 'fldCharType')
             if kind == 'begin':
-                parent = open_fields[-1] if open_fields else None
-                if parent and parent['instruction'] and not ''.join(parent['parts']).strip():
-                    parent['computed_name'] = True
+                names_parent()
                 open_fields.append({'parts': [], 'instruction': True, 'computed_name': False})
             elif kind == 'separate' and open_fields:
                 if open_fields[-1]['instruction']:

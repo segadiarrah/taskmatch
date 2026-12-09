@@ -329,6 +329,11 @@ def utf16(text):
     docx(document=body(field(field('QUOTE "INCLUDETEXT"'), ' "https://tracker.example/x" '))),
     docx(document=body(field('  ', field(' PAGE '), ' INCLUDETEXT "https://tracker.example/x" '))),
     docx(document=body(field())),
+    docx(document=body(field(f'<w:fldSimple w:instr=" QUOTE &quot;INCLUDETEXT&quot; "><w:r><w:t>x</w:t></w:r></w:fldSimple>',
+                             ' "https://tracker.example/x" '))),
+    docx(document=body('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+                       '<w:r><w:delInstrText xml:space="preserve"> INCLUDETEXT "https://tracker.example/x" </w:delInstrText></w:r>'
+                       '<w:r><w:fldChar w:fldCharType="end"/></w:r>')),
     docx(document=body(field('   '))),
     docx({'word/anything/part.xml': body(field('LINK Excel.Sheet "C:\\\\x.xlsx"'))}),
     docx(document=f'<w:document xmlns:w="{W}"><w:body><w:t>' + base64.b64encode(os.urandom(8 * 1024 * 1024)).decode()
