@@ -325,6 +325,11 @@ def utf16(text):
     docx(document=body(field('MACROBUTTON Run "Click"'))),
     docx(document=body(field(' IF 1 = 1 ', field('PAGE'), ' "x" '))),
     docx(document=body(field(' = ', field('LINK Excel.Sheet "x"'), ' + 1 '))),
+    # The field name must be written out: a nested field in its place, or no name at all, is refused.
+    docx(document=body(field(field('QUOTE "INCLUDETEXT"'), ' "https://tracker.example/x" '))),
+    docx(document=body(field('  ', field(' PAGE '), ' INCLUDETEXT "https://tracker.example/x" '))),
+    docx(document=body(field())),
+    docx(document=body(field('   '))),
     docx({'word/anything/part.xml': body(field('LINK Excel.Sheet "C:\\\\x.xlsx"'))}),
     docx(document=f'<w:document xmlns:w="{W}"><w:body><w:t>' + base64.b64encode(os.urandom(8 * 1024 * 1024)).decode()
          + '</w:t></w:body></w:document>', compression=zipfile.ZIP_DEFLATED),

@@ -121,32 +121,50 @@ def unsafe_field(instruction: str) -> bool:
 
 
 def check_fields(root):
-    """Refuse fields that fetch outside content, even split across several runs."""
-    open_fields: list[list[str]] = []
+    """Refuse fields that fetch outside content, even split across several runs.
+
+    A complex field is judged on its own literal instruction. One whose name is
+    not written out is refused: an empty instruction, or a nested field placed
+    before the first literal word, lets Word compute the field name itself.
+    """
+    open_fields: list[dict] = []
+
+    def judge(field: dict) -> None:
+        instruction = ''.join(field['parts'])
+        if field['computed_name'] or not instruction.strip() or unsafe_field(instruction):
+            refuse()
+
     for element in root.iter():
         tag = element.tag
         if tag == WORD + 'fldSimple' and unsafe_field(element.get(WORD + 'instr') or ''):
             refuse()
         elif tag == WORD + 'instrText':
-            # Each field is judged on its own whole instruction, inner fields separately.
             text = element.text or ''
             if open_fields:
-                open_fields[-1].append(text)
+                # Text after "separate" is the displayed result, not an instruction.
+                if open_fields[-1]['instruction']:
+                    open_fields[-1]['parts'].append(text)
             elif unsafe_field(text):
                 refuse()
         elif tag == WORD + 'fldChar':
             kind = element.get(WORD + 'fldCharType')
             if kind == 'begin':
-                open_fields.append([])
-            elif kind in ('separate', 'end') and open_fields:
-                if unsafe_field(''.join(open_fields[-1])):
-                    refuse()
-                if kind == 'end':
-                    open_fields.pop()
-                else:
-                    open_fields[-1] = []
-    if any(unsafe_field(''.join(parts)) for parts in open_fields):
-        refuse()
+                parent = open_fields[-1] if open_fields else None
+                if parent and parent['instruction'] and not ''.join(parent['parts']).strip():
+                    parent['computed_name'] = True
+                open_fields.append({'parts': [], 'instruction': True, 'computed_name': False})
+            elif kind == 'separate' and open_fields:
+                if open_fields[-1]['instruction']:
+                    judge(open_fields[-1])
+                    open_fields[-1]['instruction'] = False
+            elif kind == 'end' and open_fields:
+                field = open_fields.pop()
+                if field['instruction']:
+                    judge(field)
+    # A field left open is judged as it stands.
+    for field in open_fields:
+        if field['instruction']:
+            judge(field)
 
 
 def docx_type(data: bytes) -> str | None:
