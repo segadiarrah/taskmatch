@@ -81,6 +81,10 @@ SAFE_FIELDS = {'PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION', 'DATE', 'TIME', 'C
 # Tracked changes: what is inside may or may not be there once the reader accepts or rejects it.
 REVISIONS = {WORD + name for name in ('ins', 'del', 'moveFrom', 'moveTo')}
 MAX_REVISED_SEGMENTS = 10
+MAX_FIELD_SEGMENTS = 2_000
+MAX_FIELD_NAME = 32
+# Steps allowed to judge the fields of one XML part, whatever its fields look like.
+MAX_FIELD_WORK = 1_000_000
 MAX_PDF_NODES = 200_000
 
 
@@ -125,7 +129,44 @@ def unsafe_field(instruction: str) -> bool:
     return first not in SAFE_FIELDS and not first.startswith('=')
 
 
-def field_is_unsafe(segments: list[tuple[str, str, bool]]) -> bool:
+def text_segment(value: str, revised: bool) -> tuple:
+    """What a piece of instruction text contributes to the field name, worked out once.
+
+    (kind, opens with a space, first token, the token ends inside this piece, only spaces, revised)
+    """
+    stripped = value.lstrip()
+    first = stripped.split(None, 1)[0] if stripped else ''
+    return ('text', stripped != value, first[:MAX_FIELD_NAME + 1], len(stripped) > len(first),
+            bool(value) and not stripped, revised)
+
+
+def field_name(segments: list[tuple], absent: set[int], budget: list[int]) -> tuple[str, bool]:
+    """The first word of the instruction in one arrangement, and whether a nested field precedes it."""
+    word = ''
+    for index, segment in enumerate(segments):
+        budget[0] -= 1
+        if budget[0] < 0:
+            refuse()
+        if index in absent:
+            continue
+        if segment[0] == 'nested':
+            if not word:
+                return '', True
+            continue
+        _, leading_space, token, ends_here, only_spaces, _ = segment
+        if only_spaces or (word and leading_space):
+            if word:
+                return word, False
+            continue
+        if not token:
+            continue
+        word += token
+        if ends_here or len(word) > MAX_FIELD_NAME:
+            return word, False
+    return word, False
+
+
+def field_is_unsafe(segments: list[tuple], budget: list[int]) -> bool:
     """Whether a complex field can become something other than a named, allowed field.
 
     ``segments`` are the pieces of its instruction in document order: literal
@@ -135,22 +176,16 @@ def field_is_unsafe(segments: list[tuple[str, str, bool]]) -> bool:
     A field whose name is not written out is refused: with no literal word, or
     with a nested field before the first one, Word computes the name itself.
     """
-    optional = [index for index, segment in enumerate(segments) if segment[2]]
-    if len(optional) > MAX_REVISED_SEGMENTS:
+    optional = [index for index, segment in enumerate(segments) if segment[-1]]
+    if len(segments) > MAX_FIELD_SEGMENTS or len(optional) > MAX_REVISED_SEGMENTS:
         return True
     for mask in range(1 << len(optional)):
         absent = {optional[bit] for bit in range(len(optional)) if mask >> bit & 1}
-        text = ''
-        for index, (kind, value, _) in enumerate(segments):
-            if index in absent:
-                continue
-            if kind == 'nested':
-                if not text.strip():
-                    return True
-            else:
-                text += value
-        if text.strip():
-            if unsafe_field(text):
+        word, computed = field_name(segments, absent, budget)
+        if computed:
+            return True
+        if word:
+            if word.upper() not in SAFE_FIELDS and not word.startswith('='):
                 return True
         elif not optional:
             return True
@@ -158,8 +193,14 @@ def field_is_unsafe(segments: list[tuple[str, str, bool]]) -> bool:
 
 
 def check_fields(root):
-    """Refuse fields that fetch outside content, even split across runs or hidden in tracked changes."""
+    """Refuse fields that fetch outside content, even split across runs or hidden in tracked changes.
+
+    The limits of a field never depend on the reader: a field marker inside a
+    tracked change refuses the file. Only the text of an instruction may be
+    revised, and it is then judged in every arrangement.
+    """
     open_fields: list[dict] = []
+    budget = [MAX_FIELD_WORK]
     # Explicit stack, in document order: the depth of the XML is the uploader's choice.
     stack = [(root, False)]
     while stack:
@@ -172,32 +213,31 @@ def check_fields(root):
             if unsafe_field(element.get(WORD + 'instr') or ''):
                 refuse()
             if top and top['instruction']:
-                top['segments'].append(('nested', '', revised))
+                top['segments'].append(('nested', revised))
         elif tag in (WORD + 'instrText', WORD + 'delInstrText'):
             text = element.text or ''
             if top:
                 # Text after "separate" is the displayed result, not an instruction.
                 if top['instruction']:
-                    top['segments'].append(('text', text, revised or tag == WORD + 'delInstrText'))
+                    top['segments'].append(text_segment(text, revised or tag == WORD + 'delInstrText'))
             elif unsafe_field(text):
                 refuse()
         elif tag == WORD + 'fldChar':
+            if revised:
+                refuse()
             kind = element.get(WORD + 'fldCharType')
             if kind == 'begin':
                 if top and top['instruction']:
-                    top['segments'].append(('nested', '', revised))
-                open_fields.append({'instruction': True, 'segments': [], 'revised': revised})
+                    top['segments'].append(('nested', False))
+                open_fields.append({'instruction': True, 'segments': []})
             elif kind in ('separate', 'end') and top:
-                if top['revised'] != revised:
-                    # The limits of the field would move with the reader's choice.
-                    refuse()
-                if top['instruction'] and field_is_unsafe(top['segments']):
+                if top['instruction'] and field_is_unsafe(top['segments'], budget):
                     refuse()
                 top['instruction'] = False
                 if kind == 'end':
                     open_fields.pop()
     # A field left open is judged as it stands.
-    if any(field['instruction'] and field_is_unsafe(field['segments']) for field in open_fields):
+    if any(field['instruction'] and field_is_unsafe(field['segments'], budget) for field in open_fields):
         refuse()
 
 

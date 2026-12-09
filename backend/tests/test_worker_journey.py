@@ -295,10 +295,13 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
                 (docx(document=body(field(' = ', field(' PAGE '), ' + 1 '), field('HYPERLINK "https://example.org"'))),
                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
                 (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
-                # A proofread document: a page field deleted, and a citation field inserted, as tracked changes.
-                (docx(document=body(tracked('del', FIELD_BEGIN, '<w:r><w:delInstrText xml:space="preserve"> PAGE </w:delInstrText></w:r>',
-                                            FIELD_SEPARATE, FIELD_END),
-                                    tracked('ins', field(' ADDIN ZOTERO_ITEM CSL_CITATION {} ')))),
+                # A proofread document: tracked changes in the text, and inside an instruction that stays a page field.
+                (docx(document=body(tracked('del', '<w:r><w:delText>ancien</w:delText></w:r>'),
+                                    tracked('ins', '<w:r><w:t>nouveau</w:t></w:r>'),
+                                    FIELD_BEGIN, instruction(' PAGE '),
+                                    tracked('del', '<w:r><w:delInstrText xml:space="preserve"> \\* MERGEFORMAT </w:delInstrText></w:r>'),
+                                    tracked('ins', instruction(' \\* Arabic ')), FIELD_SEPARATE, FIELD_END),
+                      extra={'word/refs.xml': body(field(' ADDIN ZOTERO_ITEM CSL_CITATION {} '))}),
                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
     for data, kind in accepted:
         # The uploaded name and type are ignored; ours are served, always as an attachment.
@@ -356,6 +359,13 @@ def utf16(text):
                        instruction(' INCLUDETEXT "https://tracker.example/x" '), FIELD_END)),
     docx(document=body(FIELD_BEGIN, tracked('ins', field(' PAGE ')), instruction(' INCLUDETEXT "x" '), FIELD_END)),
     docx(document=body(FIELD_BEGIN, *[tracked('ins', instruction(' PAGE ')) for _ in range(11)], FIELD_END)),
+    # The limits of a field may not sit in a tracked change, whoever made it.
+    docx(document=body(tracked('del', FIELD_BEGIN, '<w:r><w:delInstrText xml:space="preserve"> PAGE </w:delInstrText></w:r>',
+                               FIELD_SEPARATE, FIELD_END))),
+    docx(document=body(tracked('ins', field(' PAGE ')))),
+    docx(document=body(FIELD_BEGIN, instruction(' PAGE '), tracked('del', FIELD_END), instruction(' INCLUDETEXT "x" '), FIELD_END)),
+    # Bounded work: a field made of thousands of pieces is refused, not explored.
+    docx(document=body(FIELD_BEGIN, *[instruction(' ') for _ in range(2001)], instruction('PAGE'), FIELD_END)),
     docx(document=body(field(f'<w:fldSimple w:instr=" QUOTE &quot;INCLUDETEXT&quot; "><w:r><w:t>x</w:t></w:r></w:fldSimple>',
                              ' "https://tracker.example/x" '))),
     docx(document=body('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
