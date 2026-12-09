@@ -5,6 +5,8 @@ async function prepare(page: Page, status = "client_review") {
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: { id: "client-test", full_name: "Client", email: "client@example.test", role: "client", is_active: true } }));
   await page.route("**/api/v1/tasks/task-test/execution", route => route.fulfill({ json: { can_review: true, review_required: true, reviewer_name: null } }));
   await page.route("**/api/v1/jobs/job-test/**", route => route.fulfill({ status: 404, json: { detail: "Not available" } }));
+  // A job without a quote: the server answers with an empty quote, not an error.
+  await page.route("**/api/v1/jobs/job-test/quote", route => route.fulfill({ json: { pending: false, quote: null, job_status: status } }));
   await page.route("**/api/v1/jobs/job-test", route => route.fulfill({ json: { id: "job-test", title: "Real API job", billing_mode: "legacy_manual", raw_description: "The saved raw brief", status, budget_min: 10, budget_max: 50, currency: "USD", auto_select_enabled: false, tasks_count: 1, created_at: "2026-09-24T12:00:00Z", updated_at: "2026-09-24T12:00:00Z" } }));
 }
 function plan(status = "client_review", taskStatus = "approved") {

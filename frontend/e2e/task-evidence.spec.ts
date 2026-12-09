@@ -29,6 +29,7 @@ async function workspace(page: Page, locale: string, uploadReference = reference
     if (path.endsWith("/workers/me")) return route.fulfill({ json: null });
     if (path.endsWith("/worker-portal/missions")) return route.fulfill({ json: { items: [{ task_id: taskId, title: "Photo mission", status: "assigned", policy_status: "approved" }], total: 1 } });
     if (path === `/api/v1/human-tasks/${taskId}`) return route.fulfill({ json: { task_id: taskId, parent_job_id: "job", title: "Photo mission", objective: "Inspect a shop window", instructions: "Photograph the window", status: submitted ? "submitted" : "assigned", policy_status: "approved", task_category: "visual_inspection", evidence_requirements: ["photo"], authorizations: ["owner_consent"], deadline: "2026-12-20T12:00:00Z", expected_duration: 30, budget: { amount_minor: 1100 }, actions: { can_submit: !submitted } } });
+    if (path.endsWith(`/tasks/${taskId}/reviews`)) return route.fulfill({ json: [] });
     if (path.endsWith(`/tasks/${taskId}/submissions`)) return route.fulfill({ json: submitted ? [{ id: "submission", status: "submitted", summary: submitted.summary, output_json: submitted.evidence }] : [] });
     if (path.endsWith(`/human-tasks/${taskId}/result`)) { submitted = route.request().postDataJSON(); return route.fulfill({ status: 201, json: { id: "submission" } }); }
     if (path.endsWith(`/human-tasks/${taskId}/evidence`)) {
