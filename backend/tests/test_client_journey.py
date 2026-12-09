@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
+import pytest
 from sqlalchemy import select
 
 from app.api.v1.endpoints import jobs
@@ -21,6 +22,12 @@ from tests.test_lifecycle_integration import market as market_fixture
 from tests.test_lifecycle_integration import planned_job, request
 
 market = market_fixture
+
+
+@pytest.fixture(autouse=True)
+def upload_storage(tmp_path, monkeypatch):
+    # Uploaded briefs are written to disk: keep them out of the application's own folder.
+    monkeypatch.setattr(jobs, "_UPLOAD_DIR", str(tmp_path))
 
 BRIEF = {
     "title": "Write report",
