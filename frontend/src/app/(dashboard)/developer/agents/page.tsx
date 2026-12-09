@@ -55,13 +55,13 @@ export default function MyAgentsPage() {
         const data = await apiGet<{ items: Agent[] }>("/v1/developer/agents");
         setAgents(data.items ?? []);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load agents");
+        setError(err instanceof Error ? err.message : t("dashboard.loadErrorTitle"));
       } finally {
         setLoading(false);
       }
     }
     fetchAgents();
-  }, []);
+  }, [t]);
 
   if (loading) {
     return (

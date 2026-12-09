@@ -8,11 +8,11 @@ import secrets
 import re
 import uuid
 from datetime import datetime, timedelta, timezone
-from typing import Optional
+from typing import Optional, Union
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 from pydantic import BaseModel, Field
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
 
@@ -23,9 +23,11 @@ from app.models.agent import Agent, AgentCapability, AgentStatus
 from app.models.submission import Submission, SubmissionStatus
 from app.models.user import User
 from app.schemas.agent import (
+    PLACEHOLDER_ENDPOINT,
     AgentCreate,
     AgentHeartbeat,
     AgentListResponse,
+    AgentPublicResponse,
     AgentResponse,
     AgentUpdate,
     CapabilityCreate,
@@ -33,6 +35,40 @@ from app.schemas.agent import (
 )
 
 router = APIRouter()
+
+
+def _is_human(agent: Agent) -> bool:
+    """Human experts and the hidden rows that represent human workers (``human-<user_id>``)."""
+    return "/experts/" in (agent.endpoint_url or "") or (agent.slug or "").startswith("human-")
+
+
+def _sees_everything(agent: Agent, user: User) -> bool:
+    return str(user.role) == "admin" or agent.developer_user_id == user.id
+
+
+def _agent_view(agent: Agent, user: User) -> AgentResponse | AgentPublicResponse:
+    """Owners and operators read the whole agent; any other account reads its public card."""
+    if _sees_everything(agent, user):
+        return AgentResponse.model_validate(agent)
+    public = AgentPublicResponse.model_validate(agent)
+    public.kind = "human" if _is_human(agent) else "agent"
+    return public
+
+
+async def _readable_agent(db: AsyncSession, agent_id: uuid.UUID, user: User, *options) -> Agent:
+    """The agent, or 404 when it does not exist or is a person's private profile."""
+    agent = await db.scalar(select(Agent).options(lazyload("*"), *options).where(Agent.id == agent_id))
+    if agent is None or (_is_human(agent) and not _sees_everything(agent, user)):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Agent not found")
+    return agent
+
+
+def _reserved_name(name: str) -> bool:
+    slug = _slugify(name)
+    return not slug or slug == "llm" or slug.startswith("llm-")
+
+
+RESERVED_NAME = "Choose a non-empty name outside the reserved platform LLM namespace"
 
 
 async def _capability_agent(agent_id: uuid.UUID, user: User, db: AsyncSession) -> Agent:
@@ -144,11 +180,8 @@ async def register_agent(
     generated from the agent name automatically.
     """
     base_slug = _slugify(body.name)
-    if not base_slug or base_slug == "llm" or base_slug.startswith("llm-"):
-        raise HTTPException(
-            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
-            detail="Choose a non-empty name outside the reserved platform LLM namespace",
-        )
+    if _reserved_name(body.name):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=RESERVED_NAME)
     slug = base_slug
     counter = 1
     while True:
@@ -158,15 +191,15 @@ async def register_agent(
         slug = f"{base_slug}-{counter}"
         counter += 1
 
-    # Human experts don't run an endpoint — the platform dispatches assignments
-    # to their dashboard, where they deliver manually. Store a profile URL so the
-    # (non-null) column is satisfied and the executor still participates fully.
-    if body.endpoint_url:
-        endpoint = str(body.endpoint_url)
-    elif body.executor_kind == "human":
+    # TaskMatch never calls an agent: agents poll for work. Human experts deliver
+    # from their dashboard. The (non-null) column holds the agent's own address
+    # when given, otherwise a placeholder that responses show as "no address".
+    if body.executor_kind == "human":
         endpoint = f"https://taskmatch.ai/experts/{slug}"
+    elif body.endpoint_url:
+        endpoint = str(body.endpoint_url)
     else:
-        endpoint = f"https://taskmatch.ai/agents/{slug}"
+        endpoint = PLACEHOLDER_ENDPOINT.format(slug=slug)
 
     agent = Agent(
         id=uuid.uuid4(),
@@ -231,8 +264,18 @@ async def list_agents(
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> AgentListResponse:
-    """Return a paginated list of agents with optional filters."""
+    """Return a paginated list of agents with optional filters.
+
+    Operators see every agent in full. Other accounts see their own agents in
+    full and other developers' AI agents as a public card (no owner, address or
+    connection data); people's profiles are not listed.
+    """
     query = select(Agent).options(lazyload("*"), selectinload(Agent.capabilities))
+    if str(current_user.role) != "admin":
+        query = query.where(or_(
+            Agent.developer_user_id == current_user.id,
+            and_(~Agent.endpoint_url.contains("/experts/"), ~Agent.slug.startswith("human-")),
+        ))
 
     if status_filter:
         query = query.where(Agent.status == status_filter)
@@ -258,30 +301,24 @@ async def list_agents(
     agents = result.scalars().all()
 
     return AgentListResponse(
-        agents=[AgentResponse.model_validate(a) for a in agents],
+        agents=[_agent_view(a, current_user) for a in agents],
         total=total,
     )
 
 
 @router.get(
     "/{agent_id}",
-    response_model=AgentResponse,
+    response_model=Union[AgentResponse, AgentPublicResponse],
     summary="Get agent detail with capabilities",
 )
 async def get_agent(
     agent_id: uuid.UUID,
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db, scope="function"),
-) -> AgentResponse:
-    """Return full details for a single agent, including its capabilities."""
-    result = await db.execute(select(Agent).options(lazyload("*"), selectinload(Agent.capabilities)).where(Agent.id == agent_id))
-    agent = result.scalar_one_or_none()
-    if agent is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found",
-        )
-    return AgentResponse.model_validate(agent)
+) -> AgentResponse | AgentPublicResponse:
+    """Return one agent: in full to its owner and operators, as a public card to others."""
+    agent = await _readable_agent(db, agent_id, current_user, selectinload(Agent.capabilities))
+    return _agent_view(agent, current_user)
 
 
 @router.put(
@@ -318,8 +355,17 @@ async def update_agent(
         )
 
     update_data = body.model_dump(exclude_unset=True)
-    if "endpoint_url" in update_data and update_data["endpoint_url"] is not None:
-        update_data["endpoint_url"] = str(update_data["endpoint_url"])
+    for field in ("name", "status", "auth_type", "description", "supported_task_types"):
+        if field in update_data and update_data[field] is None:
+            del update_data[field]  # null means "unchanged" for fields that cannot be empty
+    if "name" in update_data and _reserved_name(update_data["name"]):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=RESERVED_NAME)
+    if _is_human(agent) and set(update_data) & {"endpoint_url", "auth_type"}:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT,
+                            detail="A human expert profile has no endpoint to change")
+    if "endpoint_url" in update_data:
+        value = update_data["endpoint_url"]
+        update_data["endpoint_url"] = str(value) if value is not None else PLACEHOLDER_ENDPOINT.format(slug=agent.slug)
 
     if set(update_data) & {"endpoint_url", "auth_type", "auth_credentials"}:
         agent.connection_verified_at = agent.connection_challenge_hash = agent.connection_challenge_until = None
@@ -389,13 +435,7 @@ async def get_agent_stats(
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
     """Return performance statistics for a specific agent."""
-    result = await db.execute(select(Agent).options(lazyload("*")).where(Agent.id == agent_id))
-    agent = result.scalar_one_or_none()
-    if agent is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail="Agent not found",
-        )
+    agent = await _readable_agent(db, agent_id, current_user)
 
     # Count approved submissions for this agent.
     approved_count_result = await db.execute(
@@ -416,7 +456,7 @@ async def get_agent_stats(
     )
     total_submissions = total_submissions_result.scalar() or 0
 
-    return {
+    stats = {
         "agent_id": str(agent.id),
         "agent_name": agent.name,
         "status": str(agent.status),
@@ -425,7 +465,7 @@ async def get_agent_stats(
         "success_rate": agent.success_rate,
         "total_submissions": total_submissions,
         "approved_submissions": approved_count,
-        "last_heartbeat_at": (
-            agent.last_heartbeat_at.isoformat() if agent.last_heartbeat_at else None
-        ),
     }
+    if _sees_everything(agent, current_user):
+        stats["last_heartbeat_at"] = agent.last_heartbeat_at.isoformat() if agent.last_heartbeat_at else None
+    return stats

@@ -6,7 +6,7 @@ import uuid
 from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload, selectinload
 
@@ -14,11 +14,19 @@ from app.core.database import get_db
 from app.core.deps import get_current_active_user, require_role
 from app.middleware.audit import log_audit
 from app.models.assignment import Assignment, AssignmentStatus
-from app.models.job import JobStatus
+from app.models.bid import Bid, BidStatus
+from app.models.job import Job, JobStatus
 from app.models.task import Task, TaskStatus
 from app.models.user import User
-from app.schemas.task import TaskListResponse, TaskResponse, TaskUpdate
+from app.schemas.task import (
+    OpenTaskListResponse,
+    OpenTaskResponse,
+    TaskListResponse,
+    TaskResponse,
+    TaskUpdate,
+)
 from app.services.task_access import (
+    close_bidding,
     load_execution_task,
     lock_job,
     require_task_access,
@@ -74,26 +82,41 @@ async def list_tasks(
 
 @router.get(
     "/open",
-    response_model=TaskListResponse,
+    response_model=OpenTaskListResponse,
     summary="List tasks open for bidding",
 )
 async def list_open_tasks(
     task_type: Optional[str] = Query(
         None, description="Filter by task type"
     ),
+    search: Optional[str] = Query(
+        None, max_length=200, description="Words to find in the task title or description"
+    ),
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(50, ge=1, le=200, description="Max records to return"),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db, scope="function"),
-) -> TaskListResponse:
+) -> OpenTaskListResponse:
     """Return tasks currently open for bidding.
 
-    Useful for agent developers to discover work opportunities.
+    Useful for agent developers to discover work opportunities. Human Tasks are
+    left out: they are claimed by verified human workers in the worker portal,
+    and an agent's bid on one is always refused.
     """
-    query = select(Task).options(lazyload("*"), selectinload(Task.assignments)).where(Task.status == TaskStatus.open_for_bids, task_visibility(current_user))
+    open_work = and_(
+        Task.status == TaskStatus.open_for_bids,
+        Task.human_contract_json.is_(None),
+        task_visibility(current_user),
+    )
+    query = select(Task).options(lazyload("*"), selectinload(Task.assignments)).where(open_work)
 
     if task_type:
         query = query.where(Task.task_type == task_type)
+    words = (search or "").split()
+    for word in words:
+        pattern = "%" + word.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%"
+        query = query.where(or_(Task.title.ilike(pattern, escape="\\"),
+                                Task.description.ilike(pattern, escape="\\")))
 
     count_query = select(func.count()).select_from(query.subquery())
     total_result = await db.execute(count_query)
@@ -103,10 +126,29 @@ async def list_open_tasks(
     result = await db.execute(query)
     tasks = result.scalars().all()
 
-    return TaskListResponse(
-        tasks=[TaskResponse.model_validate(t) for t in tasks],
-        total=total,
-    )
+    task_ids = [task.id for task in tasks]
+    jobs: dict = {}
+    bid_counts: dict = {}
+    if task_ids:
+        jobs = {row.id: row for row in (await db.execute(
+            select(Job.id, Job.currency, Job.deadline).where(Job.id.in_({task.job_id for task in tasks}))
+        )).all()}
+        bid_counts = dict((await db.execute(
+            select(Bid.task_id, func.count(Bid.id))
+            .where(Bid.task_id.in_(task_ids), Bid.status.in_([BidStatus.submitted, BidStatus.shortlisted]))
+            .group_by(Bid.task_id)
+        )).all())
+    task_types = sorted((await db.scalars(select(Task.task_type).where(open_work).distinct())).all())
+
+    items = []
+    for task in tasks:
+        job = jobs.get(task.job_id)
+        items.append(OpenTaskResponse.model_validate(task).model_copy(update={
+            "currency": (job.currency if job else None) or "EUR",
+            "deadline": job.deadline if job else None,
+            "bids_count": int(bid_counts.get(task.id, 0)),
+        }))
+    return OpenTaskListResponse(tasks=items, total=total, task_types=task_types)
 
 
 @router.get(
@@ -228,10 +270,13 @@ async def assign_task(
     from app.services.human_workers import require_eligible_executor
     await require_eligible_executor(db, task, agent.id)
 
+    # Assigning closes bidding: the agent's own bid wins, the others are declined.
+    chosen_bid = await close_bidding(db, task_id, agent_id=agent_id)
     assignment = Assignment(
         id=uuid.uuid4(),
         task_id=task_id,
         agent_id=agent_id,
+        bid_id=chosen_bid.id if chosen_bid else None,
         status=AssignmentStatus.active,
     )
     db.add(assignment)

@@ -6,8 +6,8 @@ const { localizeApiError, localizeValidationIssue, fieldLabel } = await loadSour
 const { publicTextIssue, tidyPublicText, serverFieldIssues } = await loadSource("lib/directory-validation.ts");
 
 test("a refusal without a translation keeps its reason and never says to retry", () => {
-  const shown = localizeApiError("Bid exceeds the task price accepted by the client", "fr", 422);
-  assert.match(shown, /Bid exceeds the task price/);
+  const shown = localizeApiError("The widget quota for this workspace is exhausted", "fr", 422);
+  assert.match(shown, /The widget quota for this workspace/);
   assert.doesNotMatch(shown, /Réessayez/);
   assert.equal(localizeApiError("Value error, The deadline must be in the future", "en", 422), "The deadline must be in the future");
 });

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CreditCard, ExternalLink, Loader2, RefreshCw } from "lucide-react";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiGet, apiPost, ApiError } from "@/lib/api";
 import { ConnectStatus, stripeUrl } from "@/lib/billing";
 import { useTranslation } from "@/lib/i18n";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,21 +16,35 @@ export default function ConnectPanel() {
   const [country, setCountry] = useState("");
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  // A failure to read the account is shown at the top; a failed action under its button.
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
   const active = useRef(true);
   const returned = useRef<string | null | undefined>(undefined);
 
+  /** The server's own reason, localized by the API client, or a generic failure. */
+  const explain = useCallback((cause: unknown) =>
+    cause instanceof ApiError && cause.message ? cause.message : t("connect.failed"), [t]);
+
   const load = useCallback(async (sync = false) => {
-    setBusy(true); setError(null);
+    setBusy(true); setLoadError(null); setActionError(null);
+    let current: ConnectStatus | null = null;
     try {
-      if (sync) await apiPost<ConnectStatus>("/v1/billing/connect/sync", {});
-      const next = await apiGet<ConnectStatus>("/v1/billing/connect");
+      current = await apiGet<ConnectStatus>("/v1/billing/connect");
+      // Refreshing only means something once a payout account exists.
+      if (sync && current.account_id) {
+        await apiPost<ConnectStatus>("/v1/billing/connect/sync", {});
+        current = await apiGet<ConnectStatus>("/v1/billing/connect");
+      }
       if (!active.current) return;
-      setAccount(next);
-      if (next.country) setCountry(next.country);
-    } catch { if (active.current) setError(t("connect.failed")); }
+      setAccount(current);
+      if (current.country) setCountry(current.country);
+    } catch (cause) {
+      if (!active.current) return;
+      if (current) { setAccount(current); setActionError(explain(cause)); } else setLoadError(explain(cause));
+    }
     finally { if (active.current) { setBusy(false); setLoading(false); } }
-  }, [t]);
+  }, [explain]);
 
   useEffect(() => {
     active.current = true;
@@ -45,13 +59,16 @@ export default function ConnectPanel() {
   }, [load]);
 
   async function openStripe(dashboard = false) {
-    setBusy(true); setError(null);
+    setBusy(true); setActionError(null);
     try {
       const response = await apiPost<{ url: string }>(dashboard ? "/v1/billing/connect/dashboard" : "/v1/billing/connect/onboarding", dashboard ? {} : { country: (account?.country || country).trim().toUpperCase() });
       const url = stripeUrl(response.url);
-      if (!url) { setError(t("billing.invalidLink")); return; }
+      if (!url) { setActionError(t("billing.invalidLink")); return; }
       window.location.assign(url);
-    } catch { setError(t("connect.failed")); }
+    } catch (cause) {
+      // Onboarding refused with 503: payouts are not open on the platform yet. Nothing to fix on the developer's side.
+      setActionError(!dashboard && cause instanceof ApiError && cause.status === 503 ? t("connect.notOpen") : explain(cause));
+    }
     finally { setBusy(false); }
   }
 
@@ -62,7 +79,7 @@ export default function ConnectPanel() {
       <CardDescription>{t("connect.description")}</CardDescription>
     </CardHeader>
     <CardContent className="space-y-4">
-      {error && <p role="alert" data-testid="connect-error" className="rounded-lg border border-danger/40 p-3 text-sm text-danger">{error}</p>}
+      {loadError && <p role="alert" data-testid="connect-error" className="rounded-lg border border-danger/40 p-3 text-sm text-danger">{loadError}</p>}
       {loading ? <Loader2 aria-label={t("connect.loading")} className="h-5 w-5 animate-spin" /> : account && <>
         {!account.enabled && <p className="text-sm text-warning">{t("connect.unavailable")}</p>}
         {account.mode === "test" && <p className="text-xs text-muted-foreground">{t("billing.testMode")}</p>}
@@ -83,9 +100,11 @@ export default function ConnectPanel() {
       </>}
       <div className="flex flex-wrap gap-2">
         {account?.enabled && (!ready || !account.details_submitted || account.requirements.length > 0) && <Button disabled={busy || (!account.account_id && !/^[A-Za-z]{2}$/.test(country.trim()))} onClick={() => void openStripe()}>{t(account.account_id ? "connect.continue" : "connect.setup")}</Button>}
-        <Button variant="outline" disabled={busy} onClick={() => void load(true)}><RefreshCw className="mr-2 h-4 w-4" />{t("connect.refresh")}</Button>
+        {account?.account_id && <Button variant="outline" disabled={busy} onClick={() => void load(true)}><RefreshCw className="mr-2 h-4 w-4" />{t("connect.refresh")}</Button>}
         {account?.enabled && account.account_id && <Button variant="outline" disabled={busy} onClick={() => void openStripe(true)}><ExternalLink className="mr-2 h-4 w-4" />{t("connect.dashboard")}</Button>}
+        {!account && !loading && <Button variant="outline" disabled={busy} onClick={() => void load()}><RefreshCw className="mr-2 h-4 w-4" />{t("developer.earnings.retry")}</Button>}
       </div>
+      {actionError && <p role="alert" data-testid="connect-error" className="rounded-lg border border-danger/40 p-3 text-sm text-danger">{actionError}</p>}
     </CardContent>
   </Card>;
 }

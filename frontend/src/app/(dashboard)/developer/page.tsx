@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/lib/i18n";
 import { apiGet } from "@/lib/api";
+import { bidOpensTask, greetingName, parseMyBids, type MyBidOutcome } from "@/lib/developer-api";
 import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -20,6 +21,7 @@ import {
   Loader2,
   AlertCircle,
   Search,
+  Gavel,
 } from "lucide-react";
 
 const EARNINGS_TEST_ID = "dashboard-earnings";
@@ -45,6 +47,9 @@ interface ActiveAssignment {
   deadline: string | null;
 }
 
+const bidBadgeVariant = (status: string): "success" | "destructive" | "warning" | "secondary" =>
+  status === "selected" ? "success" : status === "rejected" ? "destructive" : status === "withdrawn" ? "secondary" : "warning";
+
 const statusBadgeVariant = (status: string) => {
   const map: Record<string, "default" | "secondary" | "destructive" | "outline" | "success" | "warning"> = {
     assigned: "default",
@@ -62,6 +67,8 @@ export default function DeveloperDashboardPage() {
   const { t, locale } = useTranslation();
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [assignments, setAssignments] = useState<ActiveAssignment[]>([]);
+  // null: the bid list could not be read (the rest of the dashboard still shows).
+  const [bids, setBids] = useState<MyBidOutcome[] | null>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -70,20 +77,24 @@ export default function DeveloperDashboardPage() {
       try {
         setLoading(true);
         setError(null);
-        const [statsData, assignmentsData] = await Promise.all([
+        const [statsData, assignmentsData, bidsData] = await Promise.all([
           apiGet<DashboardStats>("/v1/developer/dashboard/stats"),
           apiGet<{ items: ActiveAssignment[] }>("/v1/developer/assignments?status=active&limit=5"),
+          apiGet<unknown>("/v1/developer/bids?limit=5").catch(() => null),
         ]);
         setStats(statsData);
         setAssignments(assignmentsData.items ?? []);
+        setBids(bidsData === null ? null : parseMyBids(bidsData));
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load dashboard data");
+        setError(err instanceof Error ? err.message : t("dashboard.loadErrorTitle"));
       } finally {
         setLoading(false);
       }
     }
     fetchDashboard();
-  }, []);
+  }, [t]);
+
+  const name = greetingName(user?.full_name);
 
   const kpiCards = [
     { label: t("developer.kpi.myAgents"), value: stats?.my_agents ?? 0, icon: Bot, color: "text-info" },
@@ -102,11 +113,10 @@ export default function DeveloperDashboardPage() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-medium text-ink-50 sm:text-3xl">
-            {t("developer.welcome", {
-              name: user?.full_name?.split(" ")[0] ?? t("developer.welcomeFallbackName"),
-            })}
+        <div className="min-w-0">
+          {/* The whole name as entered: a long one wraps instead of being cut to its first word. */}
+          <h1 className="font-display text-2xl font-medium text-ink-50 [overflow-wrap:anywhere] sm:text-3xl">
+            {t("developer.welcome", { name: name ?? t("developer.welcomeFallbackName") })}
           </h1>
           <p className="text-muted-foreground mt-1">
             {t("developer.overview")}
@@ -216,6 +226,51 @@ export default function DeveloperDashboardPage() {
                 </Link>
               ))}
             </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* My bids and their outcome */}
+      <Card data-testid="developer-bids">
+        <CardHeader>
+          <CardTitle className="text-lg">{t("developer.bids.title")}</CardTitle>
+          <CardDescription>{t("developer.bids.subtitle")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {bids === null ? (
+            <p role="alert" className="py-6 text-center text-sm text-muted-foreground">{t("dashboard.loadErrorTitle")}</p>
+          ) : bids.length === 0 ? (
+            <p className="py-6 text-center text-sm text-muted-foreground">{t("developer.bids.empty")}</p>
+          ) : (
+            <ul className="space-y-3">
+              {bids.map((bid) => {
+                const summary = (
+                  <>
+                    <div className="min-w-0">
+                      <p className="font-medium text-ink-100 [overflow-wrap:anywhere]">{bid.taskTitle}</p>
+                      <p className="mt-1 flex flex-wrap gap-x-4 font-mono text-xs text-muted-foreground">
+                        <span>{t("developer.assignments.agent")} {bid.agentName}</span>
+                        <span>{formatCurrency(bid.price, bid.currency, locale)}</span>
+                      </p>
+                    </div>
+                    <Badge variant={bidBadgeVariant(bid.status)} className="shrink-0 gap-1">
+                      <Gavel className="h-3 w-3" aria-hidden="true" />
+                      {t(`developer.bids.status.${bid.status}`)}
+                    </Badge>
+                  </>
+                );
+                return (
+                  <li key={bid.id}>
+                    {/* A declined bid gives no access to the task: its outcome is all there is to read. */}
+                    {bidOpensTask(bid) ? (
+                      <Link href={`/developer/tasks/${bid.taskId}`} className="flex flex-col gap-2 rounded-lg border p-4 transition-colors hover:border-signal-500/30 hover:bg-ink-800/60 sm:flex-row sm:items-center sm:justify-between">{summary}</Link>
+                    ) : (
+                      <div className="flex flex-col gap-2 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">{summary}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </CardContent>
       </Card>

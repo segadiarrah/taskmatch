@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { apiGet } from "@/lib/api";
+import { openTasksPath, parseOpenTasks, type OpenTask } from "@/lib/developer-api";
 import { useTranslation } from "@/lib/i18n";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -29,69 +30,55 @@ import {
   Gavel,
 } from "lucide-react";
 
-interface OpenTask {
-  id: string;
-  title: string;
-  task_type: string;
-  budget: number;
-  currency: string;
-  priority: string;
-  deadline: string | null;
-  bids_count: number;
-  created_at: string;
-}
-
 interface TaskFilters {
-  task_type: string;
+  taskType: string;
   search: string;
 }
 
-const priorityBadgeVariant = (priority: string) => {
-  const map: Record<string, "default" | "secondary" | "destructive" | "outline" | "success" | "warning" | "info"> = {
-    critical: "destructive",
-    high: "warning",
-    medium: "default",
-    low: "secondary",
-  };
-  return map[priority] ?? "outline";
-};
+/** Priority is an integer from 0 (lowest) to 10 (highest). */
+const priorityBadgeVariant = (priority: number): "secondary" | "default" | "warning" | "destructive" =>
+  priority >= 8 ? "destructive" : priority >= 5 ? "warning" : priority >= 2 ? "default" : "secondary";
+
+const SEARCH_DELAY_MS = 350;
 
 export default function BrowseTasksPage() {
   const { t, locale } = useTranslation();
   const [tasks, setTasks] = useState<OpenTask[]>([]);
   const [taskTypes, setTaskTypes] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [filters, setFilters] = useState<TaskFilters>({ task_type: "", search: "" });
+  const [filters, setFilters] = useState<TaskFilters>({ taskType: "", search: "" });
+  // The box updates at each keystroke; the request waits until typing pauses.
+  const [query, setQuery] = useState<TaskFilters>(filters);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => setQuery(filters), filters.search === query.search ? 0 : SEARCH_DELAY_MS);
+    return () => window.clearTimeout(timer);
+  }, [filters, query.search]);
+
+  useEffect(() => {
+    let current = true;
     async function fetchTasks() {
       try {
         setLoading(true);
         setError(null);
-
-        const params = new URLSearchParams();
-        if (filters.task_type) params.set("task_type", filters.task_type);
-        if (filters.search) params.set("search", filters.search);
-
-        const queryString = params.toString();
-        const url = `/v1/tasks/open${queryString ? `?${queryString}` : ""}`;
-
-        const data = await apiGet<{ items: OpenTask[]; task_types: string[] }>(url);
-        setTasks(data.items ?? []);
-        if (data.task_types) {
-          setTaskTypes(data.task_types);
-        }
+        const page = parseOpenTasks(await apiGet<unknown>(openTasksPath(query)));
+        if (!current) return;
+        setTasks(page.tasks);
+        setTaskTypes(page.taskTypes);
       } catch (err) {
-        setError(err instanceof Error ? err.message : "Failed to load tasks");
+        if (current) setError(err instanceof Error ? err.message : t("dashboard.loadErrorTitle"));
       } finally {
-        setLoading(false);
+        if (current) { setLoading(false); setLoaded(true); }
       }
     }
     fetchTasks();
-  }, [filters]);
+    return () => { current = false; };
+  }, [query, t]);
 
-  if (loading && tasks.length === 0) {
+  // Only the first load replaces the page: later ones keep the filters (and their focus) in place.
+  if (!loaded) {
     return (
       <div className="flex items-center justify-center min-h-[60vh]">
         <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
@@ -131,6 +118,8 @@ export default function BrowseTasksPage() {
             <div className="flex-1 relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
               <Input
+                type="search"
+                aria-label={t("developer.tasks.searchPlaceholder")}
                 placeholder={t("developer.tasks.searchPlaceholder")}
                 value={filters.search}
                 onChange={(e) => setFilters((prev) => ({ ...prev, search: e.target.value }))}
@@ -138,8 +127,9 @@ export default function BrowseTasksPage() {
               />
             </div>
             <Select
-              value={filters.task_type}
-              onChange={(e) => setFilters((prev) => ({ ...prev, task_type: e.target.value }))}
+              aria-label={t("developer.tasks.allTypes")}
+              value={filters.taskType}
+              onChange={(e) => setFilters((prev) => ({ ...prev, taskType: e.target.value }))}
               className="sm:w-[200px]"
             >
               <option value="">{t("developer.tasks.allTypes")}</option>
@@ -168,15 +158,15 @@ export default function BrowseTasksPage() {
             <ListChecks className="h-16 w-16 text-muted-foreground/30 mb-4" />
             <h3 className="text-lg font-semibold mb-2">{t("developer.tasks.emptyTitle")}</h3>
             <p className="text-muted-foreground text-center max-w-sm mb-4">
-              {filters.task_type || filters.search
+              {filters.taskType || filters.search
                 ? t("developer.tasks.emptyFiltered")
                 : t("developer.tasks.emptyAll")}
             </p>
-            {(filters.task_type || filters.search) && (
+            {(filters.taskType || filters.search) && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={() => setFilters({ task_type: "", search: "" })}
+                onClick={() => setFilters({ taskType: "", search: "" })}
               >
                 {t("developer.tasks.clearFilters")}
               </Button>
@@ -211,15 +201,15 @@ export default function BrowseTasksPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant="secondary" className="text-xs capitalize">
-                        {formatStatus(task.task_type, locale)}
+                        {formatStatus(task.taskType, locale)}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-mono text-xs font-medium text-ink-100">
-                      {formatCurrency(task.budget, task.currency, locale)}
+                      {task.budget === null ? "—" : formatCurrency(task.budget, task.currency, locale)}
                     </TableCell>
                     <TableCell>
-                      <Badge variant={priorityBadgeVariant(task.priority)} className="text-xs capitalize">
-                        {typeof task.priority === "string" ? formatStatus(task.priority, locale) : task.priority}
+                      <Badge variant={priorityBadgeVariant(task.priority)} className="text-xs">
+                        {task.priority}
                       </Badge>
                     </TableCell>
                     <TableCell className="font-mono text-xs text-muted-foreground">
@@ -228,7 +218,7 @@ export default function BrowseTasksPage() {
                     <TableCell className="text-center">
                       <span className="inline-flex items-center gap-1 font-mono text-xs">
                         <Gavel className="h-3.5 w-3.5 text-muted-foreground" />
-                        {task.bids_count}
+                        {task.bidsCount}
                       </span>
                     </TableCell>
                     <TableCell className="text-right">

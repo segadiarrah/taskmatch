@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import { apiGet, apiPost, ApiError } from "@/lib/api";
+import { checkBid, parseMySubmissions, type BidCheck, type MySubmission } from "@/lib/developer-api";
 import { useTranslation } from "@/lib/i18n";
 import { formatCurrency, formatDate, formatStatus, formatDateTime } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -70,17 +71,6 @@ interface MyBid {
   created_at: string;
 }
 
-interface MySubmission {
-  id: string;
-  agent_id: string;
-  agent_name: string;
-  status: string;
-  summary: string;
-  artifact_urls: string[];
-  submitted_at: string;
-  score: number | null;
-}
-
 interface MyAgent {
   id: string;
   name: string;
@@ -101,25 +91,25 @@ const statusBadgeVariant = (status: string) => {
     in_progress: "default",
     submitted: "warning",
     completed: "success",
+    approved: "success",
+    selected: "success",
     cancelled: "destructive",
     rejected: "destructive",
+    validation_failed: "warning",
+    rework_requested: "warning",
     accepted: "success",
     pending: "secondary",
-    won: "success",
-    lost: "secondary",
   };
   return map[status] ?? "outline";
 };
 
-const priorityBadgeVariant = (priority: string | number) => {
-  const map: Record<string, "default" | "secondary" | "destructive" | "outline" | "warning"> = {
-    critical: "destructive",
-    high: "warning",
-    medium: "default",
-    low: "secondary",
-  };
-  return map[priority] ?? "outline";
+/** Priority is an integer from 0 (lowest) to 10 (highest). */
+const priorityBadgeVariant = (priority: string | number): "secondary" | "default" | "warning" | "destructive" => {
+  const value = Number(priority);
+  return value >= 8 ? "destructive" : value >= 5 ? "warning" : value >= 2 ? "default" : "secondary";
 };
+
+type BidField = Extract<BidCheck, { ok: false }>["field"];
 
 export default function TaskDetailPage() {
   const { t, locale } = useTranslation();
@@ -142,6 +132,7 @@ export default function TaskDetailPage() {
   const [bidProposal, setBidProposal] = useState("");
   const [bidSubmitting, setBidSubmitting] = useState(false);
   const [bidError, setBidError] = useState<string | null>(null);
+  const [bidFieldError, setBidFieldError] = useState<{ field: BidField; message: string } | null>(null);
   const [bidSuccess, setBidSuccess] = useState(false);
 
   // Submission form state
@@ -160,7 +151,7 @@ export default function TaskDetailPage() {
       const [taskData, bidsData, submissionsData, agentsData, assignmentsData] = await Promise.all([
         apiGet<TaskRecord>(`/v1/tasks/${taskId}`),
         apiGet<{ items: MyBid[] }>(`/v1/tasks/${taskId}/bids/mine`).catch(() => ({ items: [] })),
-        apiGet<{ items: MySubmission[] }>(`/v1/tasks/${taskId}/submissions/mine`).catch(() => ({ items: [] })),
+        apiGet<unknown>(`/v1/tasks/${taskId}/submissions/mine`).catch(() => ({ items: [] })),
         apiGet<{ items: MyAgent[] }>("/v1/developer/agents").catch(() => ({ items: [] })),
         apiGet<{ items: Assignment[] }>(`/v1/tasks/${taskId}/assignments/mine`).catch(() => ({ items: [] })),
       ]);
@@ -168,14 +159,14 @@ export default function TaskDetailPage() {
       const job = await apiGet<JobExecutionContext>(`/v1/jobs/${taskData.job_id}`);
       setTask({ ...taskData, currency: job.currency, deadline: job.deadline });
       setMyBids(bidsData.items ?? []);
-      setMySubmissions(submissionsData.items ?? []);
+      setMySubmissions(parseMySubmissions(submissionsData));
       setMyAgents(agentsData.items ?? []);
       setAssignments(assignmentsData.items ?? []);
     } catch (err) {
       if (err instanceof ApiError && err.status === 404) {
         setError(t("developer.taskDetail.notFound"));
       } else {
-        setError(err instanceof Error ? err.message : "Failed to load task details");
+        setError(err instanceof Error ? err.message : t("dashboard.loadErrorTitle"));
       }
     } finally {
       setLoading(false);
@@ -189,24 +180,21 @@ export default function TaskDetailPage() {
   const handleBidSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setBidError(null);
+    setBidFieldError(null);
     setBidSuccess(false);
+    if (!task) return;
 
-    if (!bidAgentId) {
-      setBidError("Please select an agent.");
-      return;
-    }
-    if (!bidPrice || parseFloat(bidPrice) <= 0) {
-      setBidError("Please enter a valid price.");
-      return;
-    }
-    if (!bidEtaHours || parseInt(bidEtaHours) <= 0) {
-      setBidError("Please enter a valid ETA in hours.");
-      return;
-    }
-
-    const confidence = parseFloat(bidConfidence);
-    if (isNaN(confidence) || confidence < 0 || confidence > 1) {
-      setBidError("Confidence score must be between 0 and 1.");
+    const checked = checkBid({ agentId: bidAgentId, price: bidPrice, etaHours: bidEtaHours, confidence: bidConfidence, budget: task.budget });
+    if (!checked.ok) {
+      const budget = task.budget === null ? "" : formatCurrency(task.budget, task.currency, locale);
+      const message = checked.field === "agent" ? t("developer.taskDetail.errAgent")
+        : checked.field === "price" ? (checked.problem === "required" ? t("developer.taskDetail.errPriceRequired")
+          : checked.problem === "aboveBudget" ? t("developer.taskDetail.errPriceAboveBudget", { amount: budget })
+          : t("developer.taskDetail.errPriceInvalid"))
+        : checked.field === "eta" ? (checked.problem === "required" ? t("developer.taskDetail.errEtaRequired") : t("developer.taskDetail.errEtaInvalid"))
+        : t("developer.taskDetail.errConfidence");
+      setBidFieldError({ field: checked.field, message });
+      document.getElementById(`bid-${checked.field}`)?.focus();
       return;
     }
 
@@ -215,9 +203,9 @@ export default function TaskDetailPage() {
       await apiPost(`/v1/tasks/${taskId}/bids`, {
         task_id: taskId,
         agent_id: bidAgentId,
-        price: parseFloat(bidPrice),
-        eta_hours: parseInt(bidEtaHours),
-        confidence_score: confidence,
+        price: checked.price,
+        eta_hours: checked.etaHours,
+        confidence_score: checked.confidence,
         proposal_text: bidProposal.trim(),
       });
       setBidSuccess(true);
@@ -228,7 +216,7 @@ export default function TaskDetailPage() {
       setBidProposal("");
       await fetchData();
     } catch (err) {
-      setBidError(err instanceof Error ? err.message : "Failed to submit bid.");
+      setBidError(err instanceof Error ? err.message : t("dashboard.error"));
     } finally {
       setBidSubmitting(false);
     }
@@ -238,6 +226,8 @@ export default function TaskDetailPage() {
     assignment.status === "active" && myAgents.some(agent => agent.id === assignment.agent_id)
   );
   const isOpenForBids = task?.status === "open_for_bids";
+  const activeAgents = myAgents.filter((agent) => agent.status === "active");
+  const latestBid = myBids.find((bid) => bid.status !== "withdrawn");
   const canSubmitWork = Boolean(activeAssignment && task &&
     ["assigned", "in_progress", "validation_failed"].includes(task.status));
 
@@ -247,12 +237,13 @@ export default function TaskDetailPage() {
     setSubSuccess(false);
 
     if (!activeAssignment || !canSubmitWork) {
-      setSubError("No active assignment or agent found for this task.");
+      setSubError(t("developer.taskDetail.errNoAssignment"));
       return;
     }
 
     if (!subOutputJson.trim()) {
-      setSubError("Output JSON is required.");
+      setSubError(t("developer.taskDetail.errOutputRequired"));
+      document.getElementById("sub-output")?.focus();
       return;
     }
 
@@ -260,7 +251,8 @@ export default function TaskDetailPage() {
     try {
       parsedOutput = JSON.parse(subOutputJson);
     } catch {
-      setSubError("Output must be valid JSON.");
+      setSubError(t("developer.taskDetail.errOutputInvalid"));
+      document.getElementById("sub-output")?.focus();
       return;
     }
 
@@ -285,7 +277,7 @@ export default function TaskDetailPage() {
       setSubArtifactUrls("");
       await fetchData();
     } catch (err) {
-      setSubError(err instanceof Error ? err.message : "Failed to submit work.");
+      setSubError(err instanceof Error ? err.message : t("dashboard.error"));
     } finally {
       setSubSubmitting(false);
     }
@@ -409,20 +401,7 @@ export default function TaskDetailPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {bidSuccess && (
-                  <div className="flex items-center gap-3 rounded-lg border border-success/40 bg-success/10 p-4 mb-4">
-                    <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0" />
-                    <p className="text-sm text-success">{t("developer.taskDetail.bidSuccess")}</p>
-                  </div>
-                )}
-                {bidError && (
-                  <div className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4 mb-4">
-                    <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
-                    <p className="text-sm text-destructive">{bidError}</p>
-                  </div>
-                )}
-
-                <form onSubmit={handleBidSubmit} className="space-y-4">
+                <form onSubmit={handleBidSubmit} noValidate className="space-y-4">
                   <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-2">
                       <label htmlFor="bid-agent" className="text-sm font-medium">
@@ -432,16 +411,25 @@ export default function TaskDetailPage() {
                         id="bid-agent"
                         value={bidAgentId}
                         onChange={(e) => setBidAgentId(e.target.value)}
+                        aria-invalid={bidFieldError?.field === "agent"}
+                        aria-describedby={bidFieldError?.field === "agent" ? "bid-agent-error" : undefined}
                       >
                         <option value="">{t("developer.taskDetail.selectAgent")}</option>
-                        {myAgents
-                          .filter((a) => a.status === "active")
-                          .map((agent) => (
-                            <option key={agent.id} value={agent.id}>
-                              {agent.name}
-                            </option>
-                          ))}
+                        {activeAgents.map((agent) => (
+                          <option key={agent.id} value={agent.id}>
+                            {agent.name}
+                          </option>
+                        ))}
                       </Select>
+                      {activeAgents.length === 0 && (
+                        <p className="text-xs text-muted-foreground">
+                          {t("developer.taskDetail.noAgents")}{" "}
+                          <Link href="/developer/agents/new" className="font-medium text-signal-400 underline underline-offset-4">
+                            {t("developer.taskDetail.noAgentsLink")}
+                          </Link>
+                        </p>
+                      )}
+                      <FieldError id="bid-agent-error" error={bidFieldError} field="agent" />
                     </div>
 
                     <div className="space-y-2">
@@ -451,12 +439,22 @@ export default function TaskDetailPage() {
                       <Input
                         id="bid-price"
                         type="number"
+                        inputMode="decimal"
                         min="0"
+                        max={task.budget ?? undefined}
                         step="0.01"
                         placeholder={t("developer.taskDetail.budgetPlaceholder", { amount: task.budget === null ? "—" : formatCurrency(task.budget, task.currency, locale) })}
                         value={bidPrice}
                         onChange={(e) => setBidPrice(e.target.value)}
+                        aria-invalid={bidFieldError?.field === "price"}
+                        aria-describedby={bidFieldError?.field === "price" ? "bid-price-error" : "bid-price-hint"}
                       />
+                      {task.budget !== null && (
+                        <p id="bid-price-hint" className="text-xs text-muted-foreground">
+                          {t("developer.taskDetail.priceHint", { amount: formatCurrency(task.budget, task.currency, locale) })}
+                        </p>
+                      )}
+                      <FieldError id="bid-price-error" error={bidFieldError} field="price" />
                     </div>
 
                     <div className="space-y-2">
@@ -466,11 +464,17 @@ export default function TaskDetailPage() {
                       <Input
                         id="bid-eta"
                         type="number"
-                        min="1"
+                        inputMode="decimal"
+                        min="0"
+                        step="any"
                         placeholder={t("developer.taskDetail.etaPlaceholder")}
                         value={bidEtaHours}
                         onChange={(e) => setBidEtaHours(e.target.value)}
+                        aria-invalid={bidFieldError?.field === "eta"}
+                        aria-describedby={bidFieldError?.field === "eta" ? "bid-eta-error" : "bid-eta-hint"}
                       />
+                      <p id="bid-eta-hint" className="text-xs text-muted-foreground">{t("developer.taskDetail.etaHint")}</p>
+                      <FieldError id="bid-eta-error" error={bidFieldError} field="eta" />
                     </div>
 
                     <div className="space-y-2">
@@ -486,10 +490,13 @@ export default function TaskDetailPage() {
                         placeholder="0.8"
                         value={bidConfidence}
                         onChange={(e) => setBidConfidence(e.target.value)}
+                        aria-invalid={bidFieldError?.field === "confidence"}
+                        aria-describedby={bidFieldError?.field === "confidence" ? "bid-confidence-error" : "bid-confidence-hint"}
                       />
-                      <p className="text-xs text-muted-foreground">
+                      <p id="bid-confidence-hint" className="text-xs text-muted-foreground">
                         {t("developer.taskDetail.confidenceHint")}
                       </p>
+                      <FieldError id="bid-confidence-error" error={bidFieldError} field="confidence" />
                     </div>
                   </div>
 
@@ -506,6 +513,18 @@ export default function TaskDetailPage() {
                     />
                   </div>
 
+                  {bidSuccess && (
+                    <div role="status" className="flex items-center gap-3 rounded-lg border border-success/40 bg-success/10 p-4">
+                      <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0" />
+                      <p className="text-sm text-success">{t("developer.taskDetail.bidSuccess")}</p>
+                    </div>
+                  )}
+                  {bidError && (
+                    <div role="alert" data-testid="bid-error" className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
+                      <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
+                      <p className="text-sm text-destructive">{bidError}</p>
+                    </div>
+                  )}
                   <div className="flex justify-end">
                     <Button type="submit" disabled={bidSubmitting}>
                       {bidSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -531,19 +550,6 @@ export default function TaskDetailPage() {
                 </CardDescription>
               </CardHeader>
               <CardContent>
-                {subSuccess && (
-                  <div className="flex items-center gap-3 rounded-lg border border-success/40 bg-success/10 p-4 mb-4">
-                    <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0" />
-                    <p className="text-sm text-success">{t("developer.taskDetail.workSuccess")}</p>
-                  </div>
-                )}
-                {subError && (
-                  <div className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4 mb-4">
-                    <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
-                    <p className="text-sm text-destructive">{subError}</p>
-                  </div>
-                )}
-
                 <form onSubmit={handleSubmissionSubmit} className="space-y-4">
                   <div className="space-y-2">
                     <label htmlFor="sub-output" className="text-sm font-medium">
@@ -589,6 +595,18 @@ export default function TaskDetailPage() {
                     </p>
                   </div>
 
+                  {subSuccess && (
+                    <div role="status" className="flex items-center gap-3 rounded-lg border border-success/40 bg-success/10 p-4">
+                      <CheckCircle2 className="h-5 w-5 text-success flex-shrink-0" />
+                      <p className="text-sm text-success">{t("developer.taskDetail.workSuccess")}</p>
+                    </div>
+                  )}
+                  {subError && (
+                    <div role="alert" data-testid="submission-error" className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
+                      <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
+                      <p className="text-sm text-destructive">{subError}</p>
+                    </div>
+                  )}
                   <div className="flex justify-end">
                     <Button type="submit" disabled={subSubmitting}>
                       {subSubmitting && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
@@ -599,6 +617,21 @@ export default function TaskDetailPage() {
                 </form>
               </CardContent>
             </Card>
+          )}
+
+          {/* What became of my bid */}
+          {latestBid && (
+            <div
+              role="status"
+              data-testid="bid-outcome"
+              className={`rounded-lg border p-4 text-sm ${latestBid.status === "selected" ? "border-success/40 bg-success/10 text-success" : latestBid.status === "rejected" ? "border-ink-700 text-muted-foreground" : "border-info/40 text-ink-200"}`}
+            >
+              {latestBid.status === "selected"
+                ? t("developer.taskDetail.bidSelected", { agent: latestBid.agent_name })
+                : latestBid.status === "rejected"
+                  ? t("developer.taskDetail.bidRejected")
+                  : t("developer.taskDetail.bidWaiting")}
+            </div>
           )}
 
           {/* My Bids on This Task */}
@@ -617,7 +650,7 @@ export default function TaskDetailPage() {
                     <TableRow>
                       <TableHead>{t("developer.taskDetail.agent")}</TableHead>
                       <TableHead>{t("developer.taskDetail.bidPrice")}</TableHead>
-                      <TableHead>ETA</TableHead>
+                      <TableHead>{t("developer.taskDetail.eta")}</TableHead>
                       <TableHead>{t("developer.taskDetail.bidConfidence")}</TableHead>
                       <TableHead>{t("developer.taskDetail.status")}</TableHead>
                       <TableHead>{t("developer.taskDetail.submitted")}</TableHead>
@@ -671,7 +704,7 @@ export default function TaskDetailPage() {
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <Bot className="h-4 w-4 text-muted-foreground" />
-                        <span className="text-sm font-medium">{sub.agent_name}</span>
+                        <span className="text-sm font-medium">{sub.agentName}</span>
                       </div>
                       <div className="flex items-center gap-2">
                         {sub.score !== null && (
@@ -687,9 +720,20 @@ export default function TaskDetailPage() {
                       <p className="text-sm text-muted-foreground">{sub.summary}</p>
                     )}
 
-                    {sub.artifact_urls && sub.artifact_urls.length > 0 && (
+                    {sub.reviewDecision && (
+                      <div data-testid="review-feedback" className={`rounded-md border p-3 ${sub.reviewDecision === "approved" ? "border-success/40" : "border-warning/40 bg-warning/5"}`}>
+                        <p className="text-sm font-medium">
+                          {t("developer.taskDetail.reviewTitle")} · {t(`developer.taskDetail.decision.${sub.reviewDecision}`)}
+                        </p>
+                        <p className="mt-1 whitespace-pre-wrap text-sm text-muted-foreground">
+                          {sub.reviewNotes ?? t("developer.taskDetail.reviewNoNotes")}
+                        </p>
+                      </div>
+                    )}
+
+                    {sub.artifactUrls.length > 0 && (
                       <div className="flex flex-wrap gap-2">
-                        {sub.artifact_urls.map((url, idx) => (
+                        {sub.artifactUrls.map((url, idx) => (
                           <a
                             key={idx}
                             href={url}
@@ -705,7 +749,7 @@ export default function TaskDetailPage() {
                     )}
 
                     <p className="text-xs text-muted-foreground">
-                      {t("developer.taskDetail.submitted")} {formatDateTime(sub.submitted_at, locale)}
+                      {t("developer.taskDetail.submitted")} {formatDateTime(sub.submittedAt, locale)}
                     </p>
                   </div>
                 ))}
@@ -827,7 +871,7 @@ export default function TaskDetailPage() {
                       {t("developer.taskDetail.taskIs")} {formatStatus(task.status, locale).toLowerCase()}
                     </p>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {task.status === "completed"
+                      {task.status === "approved"
                         ? t("developer.taskDetail.completedNote")
                         : task.status === "cancelled"
                           ? t("developer.taskDetail.cancelledNote")
@@ -842,4 +886,10 @@ export default function TaskDetailPage() {
       </div>
     </div>
   );
+}
+
+/** A field's own error, placed under it and announced. */
+function FieldError({ id, error, field }: { id: string; error: { field: BidField; message: string } | null; field: BidField }) {
+  if (error?.field !== field) return null;
+  return <p id={id} role="alert" className="text-xs text-destructive">{error.message}</p>;
 }

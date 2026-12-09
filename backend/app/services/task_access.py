@@ -8,6 +8,7 @@ from sqlalchemy.orm import lazyload
 from app.core.config import settings
 from app.models.agent import Agent
 from app.models.assignment import Assignment
+from app.models.bid import Bid, BidStatus
 from app.models.billing import JobFunding
 from app.models.job import Job, JobStatus
 from app.models.task import Task, TaskStatus
@@ -76,7 +77,30 @@ def task_visibility(user: User, *, include_open: bool = True):
                 Job.billing_mode == 'stripe', Job.id.in_(select(JobFunding.job_id).where(
                     JobFunding.status == 'paid', JobFunding.refunded_minor == 0,
                     JobFunding.livemode == (settings.STRIPE_MODE == 'live'))))))))
+    # Placing a bid grants no access: a bidder reads the outcome through its own
+    # bids (GET /developer/bids, GET /tasks/{id}/bids/mine), never through the task.
     return or_(owned, assigned, allowed_open)
+
+
+async def close_bidding(db: AsyncSession, task_id, *, agent_id=None, bid_id=None):
+    """Give every active bid on a task its final status once the task is assigned.
+
+    The bid named by ``bid_id`` — or else the chosen agent's latest active bid —
+    becomes ``selected``; every other active bid becomes ``rejected``, so each
+    bidder learns the outcome. Returns the selected bid, or ``None`` when the
+    assigned agent never bid.
+    """
+    active = list((await db.scalars(
+        select(Bid).options(lazyload("*"))
+        .where(Bid.task_id == task_id, Bid.status.in_([BidStatus.submitted, BidStatus.shortlisted]))
+        .order_by(Bid.created_at.desc())
+        .with_for_update()
+    )).all())
+    chosen = next((bid for bid in active if bid.id == bid_id), None) if bid_id is not None else \
+        next((bid for bid in active if bid.agent_id == agent_id), None)
+    for bid in active:
+        bid.status = BidStatus.selected if bid is chosen else BidStatus.rejected
+    return chosen
 
 
 async def require_task_access(

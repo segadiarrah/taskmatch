@@ -19,7 +19,7 @@ from app.models.job import JobStatus
 from app.models.task import Task, TaskStatus
 from app.models.user import User
 from app.schemas.bid import BidCreate, BidListResponse, BidResponse
-from app.services.task_access import load_execution_task, require_task_access
+from app.services.task_access import close_bidding, load_execution_task, require_task_access
 
 router = APIRouter()
 
@@ -197,20 +197,9 @@ async def select_bid(
     await require_eligible_executor(db, task, bid.agent_id)
 
     job.status = JobStatus.in_progress
-    # Select this bid.
-    bid.status = BidStatus.selected
+    # Select this bid and decline every other active bid on the task.
+    await close_bidding(db, bid.task_id, bid_id=bid.id)
     await db.flush()
-
-    # Reject all other active bids on the same task.
-    other_bids_result = await db.execute(
-        select(Bid).where(
-            Bid.task_id == bid.task_id,
-            Bid.id != bid.id,
-            Bid.status.in_(["submitted", "shortlisted"]),
-        )
-    )
-    for other_bid in other_bids_result.scalars().all():
-        other_bid.status = BidStatus.rejected
 
     # Create an assignment for the winning bid.
     assignment = Assignment(
