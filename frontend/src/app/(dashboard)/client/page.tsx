@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/lib/i18n";
 import { apiGet } from "@/lib/api";
+import { greetingName } from "@/lib/job-requirements";
 import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -36,7 +37,7 @@ interface RecentJob {
   budget_max: number;
   currency: string;
   created_at: string;
-  task_count: number;
+  tasks_count: number;
 }
 
 const statusBadgeVariant = (status: string) => {
@@ -67,10 +68,10 @@ export default function ClientDashboardPage() {
         setError(null);
         const [statsData, jobsData] = await Promise.all([
           apiGet<DashboardStats>("/v1/client/dashboard/stats"),
-          apiGet<{ items: RecentJob[] }>("/v1/jobs?limit=5&sort=-created_at"),
+          apiGet<{ jobs?: RecentJob[]; items?: RecentJob[] }>("/v1/jobs?limit=5"),
         ]);
         setStats(statsData);
-        setRecentJobs((jobsData as any).jobs ?? jobsData.items ?? []);
+        setRecentJobs(jobsData.jobs ?? jobsData.items ?? []);
       } catch (err) {
         setError(err instanceof Error ? err.message : t("client.loadFailed"));
       } finally {
@@ -96,10 +97,14 @@ export default function ClientDashboardPage() {
     <div className="space-y-8">
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-medium text-ink-50 sm:text-3xl">
+        <div className="min-w-0">
+          {/* The whole name as entered: a long one wraps (two lines at most) instead of being cut to a first word. */}
+          <h1
+            className="font-display text-2xl font-medium text-ink-50 sm:text-3xl line-clamp-2 [overflow-wrap:anywhere]"
+            title={greetingName(user?.full_name) ?? undefined}
+          >
             {t("client.welcome", {
-              name: user?.full_name?.split(" ")[0] ?? t("client.welcomeFallbackName"),
+              name: greetingName(user?.full_name) ?? t("client.welcomeFallbackName"),
             })}
           </h1>
           <p className="text-muted-foreground mt-1">
@@ -190,7 +195,7 @@ export default function ClientDashboardPage() {
                       <span>
                         {formatCurrency(job.budget_min, job.currency, locale)} - {formatCurrency(job.budget_max, job.currency, locale)}
                       </span>
-                      <span>{t("client.recent.taskCount", { count: job.task_count })}</span>
+                      <span>{t("client.recent.taskCount", { count: job.tasks_count })}</span>
                       <span>{formatDate(job.created_at, locale)}</span>
                     </div>
                   </div>

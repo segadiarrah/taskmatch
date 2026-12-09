@@ -2,10 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DataLoadError } from "@/components/dashboard/data-load-error";
-import { apiGet, apiPost } from "@/lib/api";
+import Link from "next/link";
+import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
-import { DEFAULT_PLAN_STAGE_KEYS } from "@/lib/job-requirements";
-import { formatCurrency, formatStatus, cn } from "@/lib/utils";
+import { DEFAULT_PLAN_STAGE_KEYS, EXECUTING_STATUSES, LIMITS, recognisedSpecLine } from "@/lib/job-requirements";
+import { formatCurrency, formatDate, formatStatus, cn } from "@/lib/utils";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -25,6 +28,8 @@ import {
   AlertTriangle,
   Send,
   Rocket,
+  RefreshCw,
+  Pencil,
 } from "lucide-react";
 
 interface MatchedAgent {
@@ -51,6 +56,8 @@ interface PlanTask {
   status: string;
   revision_count?: number;
   matched_agents: MatchedAgent[];
+  /** Where execution stands for this task: running, or blocked awaiting the team. */
+  execution?: "working" | "blocked" | null;
   review_access?: { can_review: boolean; reviewer_name: string | null; error?: boolean };
   delivered?: {
     submission_id?: string;
@@ -95,6 +102,8 @@ interface PlanPayment {
 interface PlanResponse {
   ready: boolean;
   planning: boolean;
+  planning_failed?: boolean;
+  execution?: "working" | "blocked" | null;
   job: PlanJob;
   spec: PlanSpec;
   tasks: PlanTask[];
@@ -104,6 +113,10 @@ interface PlanResponse {
 
 const POLL_MS = 3000;
 const MAX_POLLS = 20;
+/** After the fast polls, keep following at this pace rather than stopping. */
+const SLOW_POLL_MS = 15000;
+const EXECUTION_BLOCKED = "blocked";
+const EXECUTION_WORKING = "working";
 
 const STAGE_ICONS: Record<string, React.ComponentType<{ className?: string }>> = {
   format: FileText,
@@ -126,6 +139,28 @@ interface ExecutionPlanProps {
   jobStatus: string;
   fallbackCurrency: string;
   onSubmitted?: () => void;
+  /** Planning failed and the job is back in draft: say so and offer a retry. */
+  planningFailed?: boolean;
+  /** A Human Task mission: it is published from the missions workspace, not submitted here. */
+  isHumanTask?: boolean;
+  title: string;
+  description: string;
+}
+
+/** Shows a planner line in the reader's language when it is one of the known English ones. */
+function useSpecLine() {
+  const { t, locale } = useTranslation();
+  return (line: string) => {
+    const known = recognisedSpecLine(line);
+    if (!known) return line;
+    const params = { ...known.params };
+    if (known.key === "budget") {
+      params.min = formatCurrency(Number(params.min), params.currency, locale);
+      params.max = formatCurrency(Number(params.max), params.currency, locale);
+    }
+    if (known.key === "deadline") params.date = formatDate(params.date, locale);
+    return t(`client.plan.specLine.${known.key}`, params);
+  };
 }
 
 export default function ExecutionPlan({
@@ -134,8 +169,13 @@ export default function ExecutionPlan({
   jobStatus,
   fallbackCurrency,
   onSubmitted,
+  planningFailed = false,
+  isHumanTask = false,
+  title,
+  description,
 }: ExecutionPlanProps) {
   const { t, locale } = useTranslation();
+  const specLine = useSpecLine();
   const isDraft = jobStatus === "draft";
   const isLegacy = billingMode === "legacy_manual";
 
@@ -151,10 +191,23 @@ export default function ExecutionPlan({
   const [disputing, setDisputing] = useState(false);
   const [showDispute, setShowDispute] = useState(false);
   const [disputeReason, setDisputeReason] = useState("");
+  const [editing, setEditing] = useState(false);
+  const [editTitle, setEditTitle] = useState(title);
+  const [editDescription, setEditDescription] = useState(description);
+  const [saving, setSaving] = useState(false);
+  const [editError, setEditError] = useState<string | null>(null);
 
   const pollsRef = useRef(0);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const activeRef = useRef(true);
+  const jobStatusRef = useRef(jobStatus);
+  jobStatusRef.current = jobStatus;
+  const submittedRef = useRef(onSubmitted);
+  submittedRef.current = onSubmitted;
+  const message = useCallback(
+    (failure: unknown) => (failure instanceof ApiError ? failure.message : t("client.plan.actionFailed")),
+    [t],
+  );
 
   const load = useCallback(async () => {
     try {
@@ -174,9 +227,18 @@ export default function ExecutionPlan({
       setLoadError(false);
       setPlan(data);
       setLoading(false);
-      if ((data.planning || !data.ready) && pollsRef.current < MAX_POLLS) {
+      // The job moved on (priced, paid, delivered — or back to draft because
+      // planning failed): the page reloads it, so its status, the quote and
+      // the next action follow without a manual refresh.
+      if (data.job?.status && data.job.status !== jobStatusRef.current) submittedRef.current?.();
+      if (data.planning_failed || data.job?.status === "draft") return;
+      // Keep following while something is still moving (planning, pricing or
+      // execution): fast at first, then at a slower pace, never stopping.
+      const moving = data.planning || !data.ready || EXECUTING_STATUSES.includes(data.job?.status ?? "");
+      if (moving) {
+        if (timerRef.current) clearTimeout(timerRef.current);
         pollsRef.current += 1;
-        timerRef.current = setTimeout(load, POLL_MS);
+        timerRef.current = setTimeout(load, pollsRef.current <= MAX_POLLS ? POLL_MS : SLOW_POLL_MS);
       }
     } catch {
       if (!activeRef.current) return;
@@ -203,11 +265,27 @@ export default function ExecutionPlan({
       await apiPost(`/v1/jobs/${jobId}/submit`, {});
       onSubmitted?.();
     } catch (err) {
-      setSubmitError(
-        err instanceof Error ? err.message : "Failed to submit this job. Please try again."
-      );
+      setSubmitError(message(err));
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSaveEdit = async () => {
+    if (!editTitle.trim() || !editDescription.trim()) {
+      setEditError(t("client.plan.editRequired"));
+      return;
+    }
+    try {
+      setSaving(true);
+      setEditError(null);
+      await apiPut(`/v1/jobs/${jobId}`, { title: editTitle.trim(), raw_description: editDescription.trim() });
+      setEditing(false);
+      onSubmitted?.();
+    } catch (err) {
+      setEditError(message(err));
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -219,8 +297,8 @@ export default function ExecutionPlan({
       pollsRef.current = 0;
       await load();
       onSubmitted?.();
-    } catch {
-      setActionError(t("client.plan.actionFailed"));
+    } catch (err) {
+      setActionError(message(err));
     } finally {
       setAccepting(false);
     }
@@ -237,8 +315,8 @@ export default function ExecutionPlan({
       pollsRef.current = 0;
       await load();
       onSubmitted?.();
-    } catch {
-      setActionError(t("client.plan.actionFailed"));
+    } catch (err) {
+      setActionError(message(err));
     } finally {
       setDisputing(false);
     }
@@ -252,44 +330,99 @@ export default function ExecutionPlan({
       await apiPost(`/v1/submissions/${submissionId}/reviews`, { submission_id: submissionId, decision, notes: reviewNotes[submissionId]?.trim() || null });
       await load();
       onSubmitted?.();
-    } catch {
-      setActionError(t("client.plan.actionFailed"));
+    } catch (err) {
+      setActionError(message(err));
     } finally {
       setReviewing(null);
     }
   };
 
-  // ---- Draft: prompt to submit ----
-  if (isDraft) {
+  // ---- Mission: managed from the missions workspace ----
+  if (isDraft && isHumanTask) {
     return (
-      <Card className="corner-brackets border-signal-500/40 bg-signal-500/5">
+      <Card>
         <CardHeader>
           <CardTitle className="text-lg flex items-center gap-2">
             <Rocket className="h-5 w-5 text-signal-400" />
-            {t("client.plan.title")}
+            {t("client.plan.missionTitle")}
+          </CardTitle>
+          <CardDescription>{t("client.plan.missionBody")}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <Link href="/human-tasks?view=request">
+            <Button variant="outline">{t("client.plan.missionCta")}</Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  // ---- Draft: prompt to submit (or to retry after a failed plan) ----
+  if (isDraft) {
+    return (
+      <Card className={cn("corner-brackets", planningFailed ? "border-warning/50 bg-warning/5" : "border-signal-500/40 bg-signal-500/5")}>
+        <CardHeader>
+          <CardTitle className="text-lg flex items-center gap-2">
+            {planningFailed ? <AlertTriangle className="h-5 w-5 text-warning" /> : <Rocket className="h-5 w-5 text-signal-400" />}
+            {planningFailed ? t("client.plan.failedTitle") : t("client.plan.title")}
           </CardTitle>
           <CardDescription>
-            {t("client.plan.notSubmitted")}
+            {planningFailed ? t("client.plan.failedBody") : t("client.plan.notSubmitted")}
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {submitError && (
-            <div className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-3">
-              <AlertTriangle className="h-4 w-4 text-destructive flex-shrink-0" />
-              <p className="text-sm text-destructive">{submitError}</p>
+          {editing ? (
+            <div className="space-y-3">
+              <div className="space-y-1.5">
+                <label htmlFor="edit-title" className="text-sm font-medium">{t("client.new.jobTitle")}</label>
+                <Input id="edit-title" value={editTitle} maxLength={LIMITS.title} onChange={(e) => setEditTitle(e.target.value)} />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="edit-description" className="text-sm font-medium">{t("client.new.description")}</label>
+                <Textarea id="edit-description" value={editDescription} onChange={(e) => setEditDescription(e.target.value)} className="min-h-[200px]" />
+              </div>
+              {editError && (
+                <p role="alert" className="flex items-center gap-2 text-sm text-destructive">
+                  <AlertTriangle className="h-4 w-4 flex-shrink-0" />
+                  {editError}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={handleSaveEdit} disabled={saving}>
+                  {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t("client.plan.saveEdit")}
+                </Button>
+                <Button variant="ghost" onClick={() => { setEditing(false); setEditError(null); setEditTitle(title); setEditDescription(description); }} disabled={saving}>
+                  {t("client.plan.cancel")}
+                </Button>
+              </div>
             </div>
+          ) : (
+            <>
+              {submitError && (
+                <div role="alert" className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-3">
+                  <AlertTriangle className="h-4 w-4 text-destructive flex-shrink-0" />
+                  <p className="text-sm text-destructive">{submitError}</p>
+                </div>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={handleSubmit} disabled={submitting}>
+                  {submitting ? (
+                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  ) : planningFailed ? (
+                    <RefreshCw className="mr-2 h-4 w-4" />
+                  ) : (
+                    <Send className="mr-2 h-4 w-4" />
+                  )}
+                  {planningFailed ? t("client.plan.retryPlanning") : t("client.plan.submitCta")}
+                </Button>
+                <Button variant="outline" onClick={() => { setEditTitle(title); setEditDescription(description); setEditing(true); }} disabled={submitting}>
+                  <Pencil className="mr-2 h-4 w-4" />
+                  {t("client.plan.editRequest")}
+                </Button>
+              </div>
+            </>
           )}
-          <Button
-            onClick={handleSubmit}
-            disabled={submitting}
-          >
-            {submitting ? (
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Send className="mr-2 h-4 w-4" />
-            )}
-            {t("client.plan.submitCta")}
-          </Button>
         </CardContent>
       </Card>
     );
@@ -331,9 +464,11 @@ export default function ExecutionPlan({
   const tasks = plan?.tasks ?? [];
   const payment = plan?.payment ?? null;
   const jobDone = plan?.job.status === "completed";
+  const executing = !!plan && EXECUTING_STATUSES.includes(plan.job.status);
+  const refreshNow = () => { if (timerRef.current) clearTimeout(timerRef.current); pollsRef.current = 0; void load(); };
   const canRelease = plan?.job.status === "client_review" && tasks.length > 0 && tasks.every((task) => task.status === "approved");
   const fmtMoney = (n: number, ccy: string) =>
-    new Intl.NumberFormat(undefined, { style: "currency", currency: ccy || "EUR", maximumFractionDigits: 2 }).format(n);
+    new Intl.NumberFormat(locale, { style: "currency", currency: ccy || "EUR", maximumFractionDigits: 2 }).format(n);
 
   return (
     <Card>
@@ -353,6 +488,33 @@ export default function ExecutionPlan({
       </CardHeader>
       <CardContent className="space-y-8">
         {actionError && <p role="alert" className="rounded-lg border border-danger/40 bg-danger/10 p-4 text-sm text-danger">{actionError}</p>}
+        {executing && (
+          <section
+            role="status"
+            className={cn(
+              "flex flex-col gap-3 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between",
+              plan?.execution === EXECUTION_BLOCKED ? "border-warning/40 bg-warning/10" : "border-info/40 bg-info/10",
+            )}
+          >
+            <div className="flex items-start gap-3">
+              {plan?.execution === EXECUTION_BLOCKED
+                ? <AlertTriangle className="mt-0.5 h-5 w-5 flex-shrink-0 text-warning" />
+                : <Loader2 className="mt-0.5 h-5 w-5 flex-shrink-0 animate-spin text-info" />}
+              <div>
+                <p className="text-sm font-semibold text-ink-50">
+                  {plan?.execution === EXECUTION_BLOCKED ? t("client.plan.blockedTitle") : t("client.plan.workingTitle")}
+                </p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {plan?.execution === EXECUTION_BLOCKED ? t("client.plan.blockedBody") : t("client.plan.workingBody")}
+                </p>
+              </div>
+            </div>
+            <Button variant="outline" size="sm" onClick={refreshNow} className="shrink-0">
+              <RefreshCw className="mr-2 h-4 w-4" />
+              {t("client.plan.refresh")}
+            </Button>
+          </section>
+        )}
         {/* Escrow review & release */}
         {(canRelease || jobDone) && (
           <section
@@ -408,6 +570,7 @@ export default function ExecutionPlan({
                 <textarea
                   aria-label={t("client.plan.disputePrompt")}
                   value={disputeReason}
+                  maxLength={LIMITS.disputeReason}
                   onChange={(e) => setDisputeReason(e.target.value)}
                   rows={3}
                   placeholder={t("client.plan.disputePlaceholder")}
@@ -441,7 +604,7 @@ export default function ExecutionPlan({
           {spec.objective && (
             <div className="rounded-lg border bg-ink-900 p-4">
               <p className="eyebrow text-muted-foreground">{t("client.plan.objective")}</p>
-              <p className="mt-1 text-sm leading-relaxed">{spec.objective}</p>
+              <p className="mt-1 text-sm leading-relaxed">{specLine(spec.objective)}</p>
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
@@ -455,7 +618,7 @@ export default function ExecutionPlan({
                   {spec.deliverables.map((d, i) => (
                     <li key={i} className="flex items-start gap-2 text-sm">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-success" />
-                      <span>{d}</span>
+                      <span>{specLine(d)}</span>
                     </li>
                   ))}
                 </ul>
@@ -471,7 +634,7 @@ export default function ExecutionPlan({
                   {spec.success_criteria.map((s, i) => (
                     <li key={i} className="flex items-start gap-2 text-sm">
                       <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 flex-shrink-0 text-warning" />
-                      <span>{s}</span>
+                      <span>{specLine(s)}</span>
                     </li>
                   ))}
                 </ul>
@@ -488,7 +651,7 @@ export default function ExecutionPlan({
                 {spec.constraints.map((c, i) => (
                   <li key={i}>
                     <Badge variant="warning" className="font-normal">
-                      {c}
+                      {specLine(c)}
                     </Badge>
                   </li>
                 ))}
@@ -538,6 +701,17 @@ export default function ExecutionPlan({
                           {task.priority !== null && task.priority !== undefined && task.priority !== "" && (
                             <Badge variant="outline" className="font-normal">
                               {t("client.plan.priority")} {String(task.priority)}
+                            </Badge>
+                          )}
+                          {task.execution === EXECUTION_BLOCKED && (
+                            <Badge variant="warning" className="font-normal">
+                              <AlertTriangle className="mr-1 h-3 w-3" />
+                              {t("client.plan.taskBlocked")}
+                            </Badge>
+                          )}
+                          {task.execution === EXECUTION_WORKING && (
+                            <Badge variant="info" className="font-normal">
+                              {t("client.plan.taskWorking")}
                             </Badge>
                           )}
                           {!!task.revision_count && task.revision_count > 0 && (
@@ -666,7 +840,7 @@ export default function ExecutionPlan({
                     {task.delivered?.submission_id && (task.delivered.status === "submitted" || task.delivered.status === "under_review") && task.review_access?.can_review && (
                       <div className="mt-3 space-y-3 rounded-lg border p-4">
                         <label className="block text-sm font-medium" htmlFor={`review-${task.id}`}>{t("client.detail.reviewNotesLabel")}</label>
-                        <textarea id={`review-${task.id}`} value={reviewNotes[task.delivered.submission_id] ?? ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [task.delivered!.submission_id!]: event.target.value }))} className="w-full rounded-md border border-input bg-ink-900 p-2 text-sm" />
+                        <textarea id={`review-${task.id}`} maxLength={LIMITS.reviewNotes} value={reviewNotes[task.delivered.submission_id] ?? ""} onChange={(event) => setReviewNotes((current) => ({ ...current, [task.delivered!.submission_id!]: event.target.value }))} className="w-full rounded-md border border-input bg-ink-900 p-2 text-sm" />
                         <div className="flex flex-wrap gap-3">
                           <Button disabled={reviewing !== null} onClick={() => handleReview(task.delivered!.submission_id!, "approved")}>{t("client.detail.approve")}</Button>
                           <Button variant="outline" disabled={reviewing !== null || !reviewNotes[task.delivered.submission_id]?.trim()} onClick={() => handleReview(task.delivered!.submission_id!, "rework_requested")}>{t("client.detail.requestRevision")}</Button>

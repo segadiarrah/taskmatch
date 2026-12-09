@@ -5,9 +5,9 @@ import { useParams } from "next/navigation";
 import Link from "next/link";
 import { apiGet, ApiError } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
-import { JOB_LIFECYCLE } from "@/lib/job-requirements";
+import { JOB_LIFECYCLE, jobProgressPercent, jobProgressStage } from "@/lib/job-requirements";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
@@ -34,7 +34,6 @@ import {
   AlertCircle,
   DollarSign,
   Calendar,
-  FileText,
   ChevronRight,
 } from "lucide-react";
 
@@ -50,6 +49,8 @@ interface JobDetail {
   deadline: string | null;
   auto_select_enabled: boolean;
   formatted_summary: string | null;
+  planning_failed?: boolean;
+  is_human_task?: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -81,13 +82,19 @@ export default function JobDetailPage() {
   const jobId = params.id as string;
 
   const [quoteId, setQuoteId] = useState<string>();
+  // An open payment session freezes the quote: declining it or changing the
+  // delivery mode would be refused, so those actions wait for it to close.
+  const [fundingStatus, setFundingStatus] = useState<string | null>(null);
+  // Bumped when the delivery mode changes, so the quote panel re-prices.
+  const [requoteSignal, setRequoteSignal] = useState(0);
   const [job, setJob] = useState<JobDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const fetchJob = useCallback(async () => {
+  const fetchJob = useCallback(async (quiet = false) => {
     try {
-      setLoading(true);
+      // A background refresh keeps the page on screen instead of a full-page spinner.
+      if (!quiet) setLoading(true);
       setError(null);
       const data = await apiGet<JobDetail>(`/v1/jobs/${jobId}`);
       setJob(data);
@@ -95,12 +102,13 @@ export default function JobDetailPage() {
       if (err instanceof ApiError && err.status === 404) {
         setError(t("client.detail.notFound"));
       } else {
-        setError(err instanceof Error ? err.message : "Failed to load job details");
+        setError(err instanceof ApiError ? err.message : t("client.detail.loadFailed"));
       }
     } finally {
       setLoading(false);
     }
   }, [jobId, t]);
+  const refreshJob = useCallback(() => fetchJob(true), [fetchJob]);
 
   useEffect(() => {
     fetchJob();
@@ -119,7 +127,7 @@ export default function JobDetailPage() {
       <div role="alert" className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
         <AlertCircle className="h-12 w-12 text-destructive" />
         <p className="text-lg text-muted-foreground">{error ?? t("client.detail.notFound")}</p>
-        <Button variant="outline" onClick={fetchJob}>{t("client.tryAgain")}</Button>
+        <Button variant="outline" onClick={() => fetchJob()}>{t("client.tryAgain")}</Button>
         <Link href="/client/jobs">
           <Button variant="outline">
             <ArrowLeft className="mr-2 h-4 w-4" />
@@ -130,13 +138,10 @@ export default function JobDetailPage() {
     );
   }
 
-  const lifecycleIndex = JOB_LIFECYCLE.indexOf(job.status);
-  const progressPercent =
-    job.status === "cancelled"
-      ? 0
-      : lifecycleIndex >= 0
-        ? Math.round(((lifecycleIndex + 1) / JOB_LIFECYCLE.length) * 100)
-        : 50;
+  const currentStage = jobProgressStage(job.status);
+  const lifecycleIndex = currentStage ? JOB_LIFECYCLE.indexOf(currentStage) : -1;
+  const progressPercent = jobProgressPercent(job.status);
+  const paymentOpen = fundingStatus === "creating" || fundingStatus === "checkout_pending";
 
   return (
     <div className="space-y-6">
@@ -187,7 +192,7 @@ export default function JobDetailPage() {
               <span
                 key={stage}
                 className={
-                  stage === job.status
+                  stage === currentStage
                     ? "font-semibold text-primary"
                     : lifecycleIndex > JOB_LIFECYCLE.indexOf(stage)
                       ? "text-foreground"
@@ -203,8 +208,20 @@ export default function JobDetailPage() {
 
       {/* Quote — the gate. Shown from the moment the job is priced until the
           client decides; execution only begins once they approve. */}
-      <QuotePanel jobId={job.id} onQuote={setQuoteId} billingMode={job.billing_mode} onAccepted={fetchJob} />
-      {job.billing_mode !== "legacy_manual" && <BillingPanel jobId={job.id} quoteId={quoteId} onUpdated={fetchJob} />}
+      {/* Keyed on the status so a job that goes back to draft (planning failed)
+          or gets priced is shown from a fresh load, not a stale poll. */}
+      <QuotePanel
+        key={job.status}
+        jobId={job.id}
+        onQuote={setQuoteId}
+        billingMode={job.billing_mode}
+        onAccepted={refreshJob}
+        paymentOpen={paymentOpen}
+        requoteSignal={requoteSignal}
+      />
+      {job.billing_mode !== "legacy_manual" && !job.is_human_task && (
+        <BillingPanel jobId={job.id} quoteId={quoteId} onUpdated={refreshJob} onStatus={setFundingStatus} />
+      )}
 
       {/* Execution Plan */}
       <ExecutionPlan
@@ -212,11 +229,21 @@ export default function JobDetailPage() {
         jobStatus={job.status}
         fallbackCurrency={job.currency}
         billingMode={job.billing_mode}
-        onSubmitted={fetchJob}
+        onSubmitted={refreshJob}
+        planningFailed={Boolean(job.planning_failed)}
+        isHumanTask={Boolean(job.is_human_task)}
+        title={job.title}
+        description={job.raw_description}
       />
 
       {/* Delivery & handover — only meaningful once the work is under way. */}
-      {hasDeliverablePhase(job.status) && <DeliveryPanel jobId={job.id} />}
+      {hasDeliverablePhase(job.status) && (
+        <DeliveryPanel
+          jobId={job.id}
+          paymentOpen={paymentOpen}
+          onModeChanged={() => setRequoteSignal((n) => n + 1)}
+        />
+      )}
 
       <div className="grid gap-6 lg:grid-cols-3">
         {/* Main Content */}
@@ -230,26 +257,6 @@ export default function JobDetailPage() {
               <p className="text-sm whitespace-pre-wrap leading-relaxed">{job.raw_description}</p>
             </CardContent>
           </Card>
-
-          {/* Formatted Summary */}
-          {job.formatted_summary && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <FileText className="h-5 w-5 text-primary" />
-                  {t("client.detail.summaryTitle")}
-                </CardTitle>
-                <CardDescription>
-                  {t("client.detail.summarySubtitle")}
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <div className="prose prose-sm max-w-none dark:prose-invert text-sm whitespace-pre-wrap">
-                  {job.formatted_summary}
-                </div>
-              </CardContent>
-            </Card>
-          )}
 
         </div>
 

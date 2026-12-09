@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 
-export default function BillingPanel({ jobId, quoteId, onUpdated }: { jobId: string; quoteId?: string; onUpdated: () => void }) {
+export default function BillingPanel({ jobId, quoteId, onUpdated, onStatus }: { jobId: string; quoteId?: string; onUpdated: () => void; onStatus?: (status: string | null) => void }) {
   const { t, locale } = useTranslation();
   const [funding, setFunding] = useState<FundingStatus | null>(null);
   const [config, setConfig] = useState<BillingConfig | null>(null);
@@ -22,6 +22,8 @@ export default function BillingPanel({ jobId, quoteId, onUpdated }: { jobId: str
   const active = useRef(true);
   const updated = useRef(onUpdated);
   updated.current = onUpdated;
+  const statusChanged = useRef(onStatus);
+  statusChanged.current = onStatus;
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const polls = useRef(0);
   const lastStatus = useRef<string | null>(null);
@@ -33,7 +35,7 @@ export default function BillingPanel({ jobId, quoteId, onUpdated }: { jobId: str
     try {
       if (sync) {
         try { await apiPost(`/v1/billing/jobs/${jobId}/sync`, {}); }
-        catch { if (active.current) setError(t("billing.syncFailed")); }
+        catch (failure) { if (active.current) setError(failure instanceof ApiError && failure.status !== 0 && failure.status < 500 ? failure.message : t("billing.syncFailed")); }
       }
       const [next, settings] = await Promise.all([
         apiGet<FundingStatus>(`/v1/billing/jobs/${jobId}`),
@@ -42,6 +44,7 @@ export default function BillingPanel({ jobId, quoteId, onUpdated }: { jobId: str
       if (!active.current) return;
       setFunding(next);
       setConfig(settings);
+      statusChanged.current?.(next.status);
       const pending = next.status === "creating" || next.status === "checkout_pending";
       const pendingTransfer = next.status === "paid" && next.payouts.some(payout => payout.provider === "stripe_connect" && isPendingPayout(payout.status));
       setWaiting(pending);
@@ -76,6 +79,18 @@ export default function BillingPanel({ jobId, quoteId, onUpdated }: { jobId: str
     void refresh(returned === "success");
     return () => { active.current = false; if (timer.current) clearTimeout(timer.current); };
   }, [refresh]);
+
+  // A new quote (requested after a decline, an expiry or a delivery change)
+  // changes what can be paid: reload the payment state for it.
+  const shownQuote = useRef(quoteId);
+  useEffect(() => {
+    if (shownQuote.current === quoteId) return;
+    const first = shownQuote.current === undefined;
+    shownQuote.current = quoteId;
+    if (first) return; // the mount load already covers the first quote
+    polls.current = 0;
+    void refresh(false);
+  }, [quoteId, refresh]);
 
   async function checkout() {
     setBusy(true); setError(null);

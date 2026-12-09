@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import { apiGet } from "@/lib/api";
+import { ApiError, apiGet } from "@/lib/api";
+import { JOB_STATUS_FILTERS } from "@/lib/job-requirements";
 import { useTranslation } from "@/lib/i18n";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,7 +33,7 @@ interface Job {
   budget_min: number;
   budget_max: number;
   currency: string;
-  task_count: number;
+  tasks_count: number;
   deadline: string | null;
   created_at: string;
 }
@@ -44,24 +45,22 @@ interface JobsResponse {
 }
 
 /* Les libellés dépendent de la langue courante : la liste est construite
-   dans le composant plutôt qu'au chargement du module. */
+   dans le composant plutôt qu'au chargement du module. Chaque option envoie
+   les statuts du serveur qu'elle regroupe. */
 const jobStatuses = (t: (key: string) => string) => [
   { value: "", label: t("client.jobs.allStatuses") },
-  { value: "draft", label: t("client.jobs.status.draft") },
-  { value: "pending", label: t("client.jobs.status.pending") },
-  { value: "active", label: t("client.jobs.status.active") },
-  { value: "in_progress", label: t("client.jobs.status.in_progress") },
-  { value: "client_review", label: t("client.jobs.status.client_review") },
-  { value: "completed", label: t("client.jobs.status.completed") },
-  { value: "cancelled", label: t("client.jobs.status.cancelled") },
+  ...JOB_STATUS_FILTERS.map((filter) => ({ value: filter.statuses, label: t(`client.jobs.status.${filter.key}`) })),
 ];
 
 const statusBadgeVariant = (status: string) => {
   const map: Record<string, "default" | "secondary" | "destructive" | "outline" | "success" | "warning"> = {
     draft: "secondary",
-    pending: "warning",
-    active: "default",
+    submitted: "warning",
+    quoted: "warning",
+    quote_rejected: "secondary",
+    bidding: "default",
     in_progress: "default",
+    under_review: "default",
     completed: "success",
     cancelled: "destructive",
     client_review: "warning",
@@ -86,18 +85,17 @@ export default function ClientJobsPage() {
       const params = new URLSearchParams();
       params.set("skip", String((page - 1) * perPage));
       params.set("limit", String(perPage));
-      params.set("sort", "-created_at");
       if (statusFilter) params.set("status", statusFilter);
 
       const data = await apiGet<JobsResponse>(`/v1/jobs?${params.toString()}`);
       setJobs(data.jobs ?? data.items ?? []);
       setTotal(data.total ?? 0);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to load jobs");
+      setError(err instanceof ApiError ? err.message : t("client.jobs.loadFailed"));
     } finally {
       setLoading(false);
     }
-  }, [page, statusFilter]);
+  }, [page, statusFilter, t]);
 
   useEffect(() => {
     fetchJobs();
@@ -225,7 +223,7 @@ export default function ClientJobsPage() {
                     {formatCurrency(job.budget_min, job.currency, locale)} -{" "}
                     {formatCurrency(job.budget_max, job.currency, locale)}
                   </TableCell>
-                  <TableCell className="text-center font-mono text-xs">{job.task_count}</TableCell>
+                  <TableCell className="text-center font-mono text-xs">{job.tasks_count}</TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs text-muted-foreground">
                     {job.deadline ? formatDate(job.deadline, locale) : "--"}
                   </TableCell>

@@ -7,6 +7,11 @@ from uuid import UUID
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
+def _without_nul(value):
+    """PostgreSQL text cannot hold NUL characters; they are never meaningful here."""
+    return value.replace("\x00", "") if isinstance(value, str) else value
+
+
 # ---------------------------------------------------------------------------
 # Job requirement schemas
 # ---------------------------------------------------------------------------
@@ -20,6 +25,11 @@ class JobRequirementCreate(BaseModel):
     description: str = Field(
         ..., max_length=2048, description="Human-readable requirement description"
     )
+
+    @field_validator("requirement_type", "description", mode="before")
+    @classmethod
+    def strip_nul(cls, value):
+        return _without_nul(value)
     priority: Optional[str] = Field(
         "medium",
         pattern=r"^(low|medium|high|critical)$",
@@ -33,6 +43,11 @@ class JobRequirementCreate(BaseModel):
 
 class JobCreate(BaseModel):
     """Schema for posting a new job."""
+
+    @field_validator("title", "raw_description", mode="before")
+    @classmethod
+    def strip_nul(cls, value):
+        return _without_nul(value)
 
     title: str = Field(
         ..., min_length=1, max_length=512, description="Short job title"
@@ -72,6 +87,11 @@ class JobCreate(BaseModel):
 
 class JobUpdate(BaseModel):
     """Schema for partially updating an existing job."""
+
+    @field_validator("title", "raw_description", mode="before")
+    @classmethod
+    def strip_nul(cls, value):
+        return _without_nul(value)
 
     title: Optional[str] = Field(
         None, min_length=1, max_length=512, description="Updated title"
@@ -115,6 +135,14 @@ class JobResponse(BaseModel):
     auto_select_enabled: bool = True
     tasks_count: int = Field(
         default=0, description="Number of tasks decomposed from this job"
+    )
+    planning_failed: bool = Field(
+        default=False,
+        description="The plan and quote could not be prepared; the job is back in draft",
+    )
+    is_human_task: bool = Field(
+        default=False,
+        description="A Human Task mission, managed from the missions workspace, not submitted here",
     )
     created_at: datetime
     updated_at: datetime

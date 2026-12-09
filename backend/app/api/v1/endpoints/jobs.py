@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from decimal import Decimal
 
 import structlog
@@ -49,6 +49,108 @@ logger: structlog.stdlib.BoundLogger = structlog.get_logger(__name__)
 router = APIRouter()
 
 
+#: Metadata keys recording where planning stands. Planning has no column of its
+#: own; the job's JSON metadata carries it so no migration is needed.
+PLANNING_STARTED_KEY = "planning_started_at"
+PLANNING_FAILURE_KEY = "planning_failure"
+#: A submitted job with no plan after this long is treated as failed: the
+#: background run was lost (restart, crash) and nothing will finish it.
+PLANNING_STALL_AFTER = timedelta(minutes=10)
+#: Job states in which planning (format, decompose, price) is still running.
+_PLANNING_STATES = (JobStatus.submitted, JobStatus.formatted, JobStatus.decomposed)
+
+
+def _status_value(value) -> str:
+    return value.value if hasattr(value, "value") else str(value)
+
+
+def planning_failure(job: Job) -> dict | None:
+    """The recorded planning failure of a draft job, if planning failed."""
+    failure = (job.metadata_json or {}).get(PLANNING_FAILURE_KEY)
+    if _status_value(job.status) != JobStatus.draft.value or not isinstance(failure, dict):
+        return None
+    return failure
+
+
+def _planning_started_at(job: Job) -> datetime | None:
+    raw = (job.metadata_json or {}).get(PLANNING_STARTED_KEY)
+    started = None
+    if isinstance(raw, str):
+        try:
+            started = datetime.fromisoformat(raw)
+        except ValueError:
+            started = None
+    started = started or job.updated_at
+    if started is not None and started.tzinfo is None:
+        started = started.replace(tzinfo=timezone.utc)
+    return started
+
+
+async def _record_planning_failure(job_id: uuid.UUID, reason: str) -> None:
+    """Return a job whose plan could not be produced to an editable draft.
+
+    The client must never be left waiting on a plan that will not come: the job
+    goes back to ``draft`` (so it can be edited and submitted again) and the
+    failure is recorded so the page can say what happened.
+    """
+    try:
+        async with async_session_factory() as db:
+            job = await db.scalar(
+                select(Job).options(lazyload("*")).where(Job.id == job_id)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+            if job is None or _status_value(job.status) not in {s.value for s in _PLANNING_STATES}:
+                return
+            if await db.scalar(select(Quote.id).where(Quote.job_id == job_id).limit(1)):
+                return
+            if await db.scalar(select(Task.id).where(Task.job_id == job_id).limit(1)):
+                return
+            meta = dict(job.metadata_json or {})
+            meta.pop(PLANNING_STARTED_KEY, None)
+            meta[PLANNING_FAILURE_KEY] = {
+                "reason": reason,
+                "failed_at": datetime.now(timezone.utc).isoformat(),
+            }
+            job.metadata_json = meta
+            job.status = JobStatus.draft
+            await db.commit()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("plan.failure_not_recorded", job_id=str(job_id), error=str(exc))
+
+
+async def _recover_stalled_planning(db: AsyncSession, job: Job) -> bool:
+    """Turn a planning run that was lost into a visible, retryable failure.
+
+    A live run holds the job's row lock for its whole transaction, so a job
+    that is still ``submitted`` long after submission *and* not locked has no
+    run left that could finish it. Returns whether the job was changed (and
+    committed), so the caller reloads it.
+    """
+    started = _planning_started_at(job)
+    if (
+        _status_value(job.status) != JobStatus.submitted.value
+        or started is None
+        or datetime.now(timezone.utc) - started < PLANNING_STALL_AFTER
+    ):
+        return False
+    if await db.scalar(select(Task.id).where(Task.job_id == job.id).limit(1)):
+        return False
+    locked = await db.scalar(
+        select(Job).options(lazyload("*")).where(Job.id == job.id)
+        .with_for_update(skip_locked=True).execution_options(populate_existing=True)
+    )
+    if locked is None or _status_value(locked.status) != JobStatus.submitted.value:
+        return False
+    meta = dict(locked.metadata_json or {})
+    meta.pop(PLANNING_STARTED_KEY, None)
+    meta[PLANNING_FAILURE_KEY] = {"reason": "stalled", "failed_at": datetime.now(timezone.utc).isoformat()}
+    locked.metadata_json = meta
+    locked.status = JobStatus.draft
+    await db.commit()
+    logger.error("plan.stalled", job_id=str(job.id))
+    return True
+
+
 async def _generate_plan(job_id: uuid.UUID) -> None:
     """Background: format the brief, decompose it, and price it.
 
@@ -56,13 +158,34 @@ async def _generate_plan(job_id: uuid.UUID) -> None:
     deliberate: the client sees what the work costs before any of it happens, and
     :func:`_execute_job` only runs once they have accepted. Runs in its own DB
     session so it can execute after the submit response has been returned.
-    Best-effort; failures are logged, not raised.
+
+    The job row stays locked for the whole run, so two runs never decompose the
+    same job twice. Any failure returns the job to an editable draft with the
+    failure recorded (:func:`_record_planning_failure`): the client is told the
+    plan could not be prepared and can try again, never left on a spinner.
     """
+    reason = "unexpected"
     async with async_session_factory() as db:
         try:
+            job = await db.scalar(
+                select(Job).options(lazyload("*")).where(Job.id == job_id)
+                .with_for_update().execution_options(populate_existing=True)
+            )
+            if job is None or _status_value(job.status) != JobStatus.submitted.value:
+                await db.rollback()
+                return
+            if await db.scalar(select(Task.id).where(Task.job_id == job_id).limit(1)):
+                await db.rollback()
+                return
             await mcp_service.format_job(db, job_id)
             created_tasks = await mcp_service.decompose_job(db, job_id)
+            reason = "pricing"
             quote = await quote_service.create_quote_for_job(db, job_id)
+            job = await db.get(Job, job_id)
+            if job is not None and (job.metadata_json or {}).get(PLANNING_STARTED_KEY):
+                meta = dict(job.metadata_json or {})
+                meta.pop(PLANNING_STARTED_KEY, None)
+                job.metadata_json = meta
             await db.commit()
             logger.info(
                 "plan.quoted",
@@ -71,9 +194,28 @@ async def _generate_plan(job_id: uuid.UUID) -> None:
                 quote_id=str(quote.id),
                 total=float(quote.total),
             )
+            return
         except Exception as exc:  # noqa: BLE001
             await db.rollback()
-            logger.warning("plan.failed", job_id=str(job_id), error=str(exc))
+            if isinstance(exc, quote_service.PricingUnavailable):
+                reason = "pricing_unavailable"
+            # Error level: operators must hear about every client left without a plan.
+            logger.error("plan.failed", job_id=str(job_id), stage=reason, error=str(exc))
+    await _record_planning_failure(job_id, reason)
+
+
+def _job_response(job: Job) -> JobResponse:
+    """Client-facing job view: tasks loaded with ``_TASK_SUMMARY`` are counted."""
+    resp = JobResponse.model_validate(job)
+    tasks = list(job.tasks or [])
+    resp.tasks_count = len(tasks)
+    resp.planning_failed = planning_failure(job) is not None
+    resp.is_human_task = any(t.human_contract_json for t in tasks)
+    return resp
+
+
+#: What a job listing needs from each task: a count, and whether it is a mission.
+_TASK_SUMMARY = selectinload(Job.tasks).load_only(Task.id, Task.human_contract_json)
 
 
 async def _execute_job(job_id: uuid.UUID) -> None:
@@ -170,20 +312,39 @@ async def create_job(
 async def list_jobs(
     skip: int = Query(0, ge=0, description="Number of records to skip"),
     limit: int = Query(50, ge=1, le=200, description="Max records to return"),
+    status_filter: str | None = Query(
+        None,
+        alias="status",
+        max_length=200,
+        description="Comma-separated job statuses to keep (e.g. bidding,in_progress)",
+    ),
     current_user: User = Depends(get_current_active_user),
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> JobListResponse:
     """Return a paginated list of jobs.
 
-    - Clients see only their own jobs.
+    - Clients see only their own projects. Human Task missions are managed from
+      the missions workspace and are not listed here.
     - Admins see all jobs.
     - Agent developers see jobs in bidding or later stages.
     """
-    query = select(Job).options(lazyload("*"), selectinload(Job.tasks).load_only(Task.id))
+    query = select(Job).options(lazyload("*"), _TASK_SUMMARY)
+
+    if status_filter:
+        wanted = {part.strip() for part in status_filter.split(",") if part.strip()}
+        known = {s.value for s in JobStatus}
+        if not wanted or not wanted <= known:
+            raise HTTPException(status_code=422, detail="Unknown job status filter")
+        query = query.where(Job.status.in_(sorted(wanted)))
 
     role = str(current_user.role)
     if role == "client":
-        query = query.where(Job.client_user_id == current_user.id)
+        query = query.where(
+            Job.client_user_id == current_user.id,
+            ~select(Task.id)
+            .where(Task.job_id == Job.id, Task.human_contract_json.is_not(None))
+            .exists(),
+        )
     elif role == "agent_developer":
         query = query.where(
             Job.id.in_(select(Task.job_id).where(task_visibility(current_user)))
@@ -197,13 +358,7 @@ async def list_jobs(
     result = await db.execute(query)
     jobs = result.scalars().all()
 
-    job_responses = []
-    for job in jobs:
-        resp = JobResponse.model_validate(job)
-        resp.tasks_count = len(job.tasks) if job.tasks else 0
-        job_responses.append(resp)
-
-    return JobListResponse(jobs=job_responses, total=total)
+    return JobListResponse(jobs=[_job_response(job) for job in jobs], total=total)
 
 
 @router.get(
@@ -217,7 +372,7 @@ async def get_job(
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> JobResponse:
     """Return full details for a single job, including task count."""
-    result = await db.execute(select(Job).options(lazyload("*"), selectinload(Job.tasks).load_only(Task.id)).where(Job.id == job_id))
+    result = await db.execute(select(Job).options(lazyload("*"), _TASK_SUMMARY).where(Job.id == job_id))
     job = result.scalar_one_or_none()
     if job is None:
         raise HTTPException(
@@ -236,9 +391,13 @@ async def get_job(
         visible = await db.scalar(select(Task.id).where(Task.job_id == job.id, task_visibility(current_user)).limit(1))
         if visible is None:
             raise HTTPException(status_code=403, detail="Access denied")
-    resp = JobResponse.model_validate(job)
-    resp.tasks_count = len(job.tasks) if job.tasks else 0
-    return resp
+    if job.client_user_id == current_user.id:
+        if await _recover_stalled_planning(db, job):
+            job = await db.scalar(
+                select(Job).options(lazyload("*"), _TASK_SUMMARY).where(Job.id == job_id)
+                .execution_options(populate_existing=True)
+            )
+    return _job_response(job)
 
 
 @router.put(
@@ -297,9 +456,7 @@ async def update_job(
         payload=update_data,
     )
 
-    resp = JobResponse.model_validate(job)
-    resp.tasks_count = len(job.tasks) if job.tasks else 0
-    return resp
+    return _job_response(job)
 
 
 @router.post(
@@ -339,10 +496,14 @@ async def submit_job(
     if job.status != JobStatus.draft:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Job is in '{job.status}' status; only draft jobs can be submitted",
+            detail="Only a draft can be submitted. Refresh the page to see where this project stands",
         )
 
     job.status = JobStatus.submitted
+    meta = dict(job.metadata_json or {})
+    retried = meta.pop(PLANNING_FAILURE_KEY, None) is not None
+    meta[PLANNING_STARTED_KEY] = datetime.now(timezone.utc).isoformat()
+    job.metadata_json = meta
     await log_audit(
         db,
         actor_type="user",
@@ -350,6 +511,7 @@ async def submit_job(
         action="submit_job",
         entity_type="job",
         entity_id=str(job.id),
+        payload={"planning_retry": True} if retried else None,
     )
     # Commit the transition explicitly so it persists regardless of background
     # task scheduling, then plan asynchronously.
@@ -360,9 +522,7 @@ async def submit_job(
     # and how the request was decomposed, without blocking this response.
     background_tasks.add_task(_generate_plan, job_id)
 
-    resp = JobResponse.model_validate(job)
-    resp.tasks_count = len(job.tasks) if job.tasks else 0
-    return resp
+    return _job_response(job)
 
 
 @router.get(
@@ -388,6 +548,8 @@ async def get_job_plan(
     role = getattr(current_user.role, "value", str(current_user.role))
     if job.client_user_id != current_user.id and role != "admin":
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Not your job")
+    if job.client_user_id == current_user.id and await _recover_stalled_planning(db, job):
+        await db.refresh(job)
 
     # Parse the structured spec.
     spec: dict = {}
@@ -446,24 +608,38 @@ async def get_job_plan(
                 "status": s.status.value if hasattr(s.status, "value") else str(s.status),
             }
 
-    # Latest payment for the job (so the client can review + release escrow).
-    payment = (
-        await db.execute(
-            select(PaymentRecord).options(lazyload("*")).where(PaymentRecord.job_id == job_id).order_by(PaymentRecord.created_at.desc()).limit(1)
-        )
-    ).scalar_one_or_none()
+    # The job's payment records (one per task), so the client reviews the whole
+    # amount before accepting. Only the latest funding's records are summed: an
+    # earlier, refunded attempt must not inflate the total.
+    payments = list(
+        (
+            await db.execute(
+                select(PaymentRecord).options(lazyload("*")).where(PaymentRecord.job_id == job_id)
+                .order_by(PaymentRecord.created_at.desc())
+            )
+        ).scalars()
+    )
     payment_summary = None
-    if payment is not None:
+    if payments:
+        latest = payments[0]
+        current = [p for p in payments if p.funding_id == latest.funding_id and p.currency == latest.currency]
         payment_summary = {
-            "id": str(payment.id),
-            "status": payment.payment_status.value if hasattr(payment.payment_status, "value") else str(payment.payment_status),
-            "gross_amount": float(payment.gross_amount),
-            "platform_fee": float(payment.platform_fee),
-            "net_amount": float(payment.net_amount),
-            "currency": payment.currency,
-            "provider": payment.provider,
-            "provider_ref": payment.provider_ref,
+            "id": str(latest.id),
+            "status": latest.payment_status.value if hasattr(latest.payment_status, "value") else str(latest.payment_status),
+            "gross_amount": float(sum((Decimal(str(p.gross_amount)) for p in current), Decimal(0))),
+            "platform_fee": float(sum((Decimal(str(p.platform_fee)) for p in current), Decimal(0))),
+            "net_amount": float(sum((Decimal(str(p.net_amount)) for p in current), Decimal(0))),
+            "currency": latest.currency,
+            "provider": latest.provider,
+            "provider_ref": latest.provider_ref,
+            "records": len(current),
         }
+
+    # Where each task's execution stands, in the client's terms. Provider errors
+    # stay internal; the client learns that the task is blocked and that the
+    # team is on it, instead of watching a plan that silently stopped moving.
+    from app.services.execution_state import client_execution_states
+    execution_by_task, job_execution = await client_execution_states(db, job, tasks)
 
     stages = [
         {"key": "format", "label": "Format", "desc": "Your brief becomes a structured spec."},
@@ -520,9 +696,13 @@ async def get_job_plan(
             else None,
         }
 
+    failure = planning_failure(job)
     return {
         "ready": len(tasks) > 0,
-        "planning": len(tasks) == 0 and job.status == JobStatus.submitted,
+        "planning": len(tasks) == 0 and _status_value(job.status) in {s.value for s in _PLANNING_STATES},
+        "planning_failed": failure is not None,
+        "planning_failure_reason": failure.get("reason") if failure else None,
+        "execution": job_execution,
         "quote": quote_summary,
         "delivery": delivery_summary,
         "awaiting_quote_approval": job.status == JobStatus.quoted,
@@ -553,6 +733,7 @@ async def get_job_plan(
                 "delivered": delivered_by_task.get(str(t.id)),
                 # Each revision after a dispute adds a submission → count - 1.
                 "revision_count": max(0, submission_counts.get(str(t.id), 0) - 1),
+                "execution": execution_by_task.get(str(t.id)),
             }
             for t in tasks
         ],
@@ -707,29 +888,66 @@ _UPLOAD_DIR = os.environ.get("UPLOAD_DIR", "/app/uploads")
 _MAX_INGEST_CHARS = 40_000
 
 
+#: Formats whose text TaskMatch can read. Anything else is refused at upload
+#: time rather than ingested as binary noise.
+_TEXT_EXTENSIONS = (".txt", ".md", ".csv", ".json")
+_DOCUMENT_EXTENSIONS = (".pdf", ".docx", *_TEXT_EXTENSIONS)
+UNSUPPORTED_DOCUMENT = (
+    "This file type cannot be read. Accepted formats: PDF, Word (.docx), text (.txt, .md), CSV and JSON"
+)
+UNREADABLE_DOCUMENT = (
+    "This document could not be read. Check that it opens on your computer, or paste its text into the description"
+)
+
+
+def _decode_text(data: bytes) -> str:
+    """Decode a plain-text upload, honouring a UTF-16/UTF-8 byte-order mark."""
+    if data.startswith((b"\xff\xfe", b"\xfe\xff")):
+        return data.decode("utf-16", errors="replace")
+    if data.startswith(b"\xef\xbb\xbf"):
+        data = data[3:]
+    try:
+        return data.decode("utf-8")
+    except UnicodeDecodeError:
+        # Legacy Windows exports are the usual non-UTF-8 text files.
+        return data.decode("cp1252", errors="replace")
+
+
 def _extract_text(filename: str, data: bytes) -> str:
-    """Best-effort text extraction from an uploaded document."""
+    """Text of an uploaded document, without NUL characters.
+
+    Raises :class:`HTTPException` when the format is not one TaskMatch reads or
+    the file cannot be parsed, so nothing unreadable ever reaches the brief.
+    """
+    import io
+
     name = (filename or "").lower()
+    if not name.endswith(_DOCUMENT_EXTENSIONS):
+        raise HTTPException(status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE, detail=UNSUPPORTED_DOCUMENT)
     try:
         if name.endswith(".pdf"):
-            import io
-
             import pypdf  # type: ignore
 
             reader = pypdf.PdfReader(io.BytesIO(data))
-            return "\n".join((p.extract_text() or "") for p in reader.pages)
-        if name.endswith(".docx"):
-            import io
-
+            text = "\n".join((p.extract_text() or "") for p in reader.pages)
+        elif name.endswith(".docx"):
             import docx  # type: ignore
 
             document = docx.Document(io.BytesIO(data))
-            return "\n".join(p.text for p in document.paragraphs)
-        # txt / md / csv / json / anything decodable as text
-        return data.decode("utf-8", errors="ignore")
+            parts = [p.text for p in document.paragraphs]
+            for table in document.tables:
+                for row in table.rows:
+                    parts.append(" | ".join(cell.text for cell in row.cells))
+            text = "\n".join(parts)
+        else:
+            if data.count(b"\x00") > len(data) // 10 and not data.startswith((b"\xff\xfe", b"\xfe\xff")):
+                # A "text" file made mostly of NUL bytes is a binary file renamed.
+                raise ValueError("binary content in a text file")
+            text = _decode_text(data)
     except Exception as exc:  # noqa: BLE001
         logger.warning("ingest.extract_failed", filename=filename, error=str(exc))
-        return ""
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=UNREADABLE_DOCUMENT) from None
+    return text.replace("\x00", "")
 
 
 @router.post("/{job_id}/documents", summary="Attach & ingest documents for a job")
@@ -759,18 +977,22 @@ async def upload_documents(
             detail="Documents can only be attached before the job is planned.",
         )
 
+    # Read and check every file before keeping any of them: one unreadable file
+    # refuses the whole upload, so a retry never duplicates the others.
+    received: list[tuple[str, bytes, str]] = []
+    for f in files:
+        data = await f.read()
+        safe = os.path.basename((f.filename or "").replace("\x00", "").replace("\\", "/")) or "document"
+        received.append((safe, data, _extract_text(safe, data).strip()))
+
     dest = os.path.join(_UPLOAD_DIR, str(job_id))
     os.makedirs(dest, exist_ok=True)
 
     ingested: list[dict] = []
     appended = ""
-    for f in files:
-        data = await f.read()
-        # Persist the raw file.
-        safe = os.path.basename(f.filename or "document")
+    for safe, data, text in received:
         with open(os.path.join(dest, safe), "wb") as out:
             out.write(data)
-        text = _extract_text(f.filename or "", data).strip()
         ingested.append({"name": safe, "size": len(data), "chars": len(text)})
         if text:
             appended += f"\n\n--- Attached document: {safe} ---\n{text}"

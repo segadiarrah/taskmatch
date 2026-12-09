@@ -35,7 +35,8 @@ for (const failure of ["upload", "submit"] as const) {
     await page.locator("#budget_max").fill("50");
     await page.locator("#documents").setInputFiles({ name: "requirements.txt", mimeType: "text/plain", buffer: Buffer.from("Requirements") });
     await page.getByRole("button", { name: "Create Job", exact: true }).click();
-    await expect(page.locator("main [role=alert]")).toBeVisible();
+    // An upload failure is shown beside the file and beside the button.
+    await expect(page.locator("main [role=alert]").first()).toBeVisible();
     await expect(page).toHaveURL(/\/client\/jobs\/new$/);
     expect(creations).toBe(1);
     if (failure === "upload") expect(submissions).toBe(0);
