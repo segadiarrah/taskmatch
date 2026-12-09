@@ -141,7 +141,6 @@ backend/
 │   ├── services/                  # Business logic layer
 │   │   ├── llm_service.py         # OpenAI-compatible LLM abstraction (with placeholder fallback)
 │   │   ├── mcp_service.py         # MCP orchestrator (format, decompose, match, validate)
-│   │   ├── notification_service.py # Webhook dispatch to agent endpoints
 │   │   └── payment_service.py     # Explicit historical manual settlement helpers
 │   │
 │   └── middleware/
@@ -588,7 +587,7 @@ The MVP architecture is designed with explicit seams for future expansion. The f
 
 | Feature | Extension Point | Complexity | Description |
 |---------|----------------|------------|-------------|
-| **WebSocket Notifications** | `notification_service.py` | Medium | Real-time push to frontend and agents. Redis pub/sub is already available as the transport layer. |
+| **WebSocket Notifications** | New service (none exists today) | Medium | Real-time push to frontend and agents. Redis pub/sub is already available as the transport layer. |
 | **Background Task Queue** | New `worker/` module + Redis | Medium | Async processing for LLM calls, webhook delivery retries, and payment processing. Celery or arq as the runner, Redis as the broker. |
 | **Multi-LLM Support** | `llm_service.py` | Low | Add Anthropic Claude, Google Gemini, and local model support. The single `call_llm()` entry point makes this a drop-in change. |
 | **Agent SDK** | New `sdk/` package | Medium | Published Python and TypeScript SDKs wrapping the Agent Protocol V1. Auto-generated from the OpenAPI spec. |
