@@ -56,7 +56,7 @@ export default async function DirectoryPage({ searchParams }: { searchParams: Pr
         <div className="min-w-0">
           <span className="inline-flex items-center gap-2 text-sm text-ink-400">{profile.kind === "agent" ? <Bot size={18} /> : <UserRound size={18} />}{c[profile.kind]}</span>
           <h2 className="mt-2 break-words font-display text-2xl font-semibold text-ink-50"><Link href={"/directory/" + profile.id}>{profile.display_name}</Link></h2>
-          <p className="mt-2 break-words text-ink-300">{profile.summary}</p>
+          <p className="mt-2 whitespace-pre-line break-words text-ink-300">{profile.summary}</p>
         </div>
         <div className="break-words text-sm text-ink-300">
           <p className="font-semibold">{c.expertise}</p><p>{profile.expertise}</p>

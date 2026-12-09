@@ -11,7 +11,7 @@ interface Props { params: Promise<{ publicId: string }> }
 export async function generateMetadata({ params }: Props) {
   const { locale } = await requestLanguage();
   const profile = await readPublicProfile((await params).publicId);
-  return shareMetadata("/directory/" + profile.id, locale, { title: profile.display_name, description: profile.summary });
+  return shareMetadata("/directory/" + profile.id, locale, { title: profile.display_name, description: profile.summary.replace(/\s+/g, " ") });
 }
 
 export default async function DirectoryProfilePage({ params }: Props) {
@@ -26,7 +26,7 @@ export default async function DirectoryProfilePage({ params }: Props) {
     <Link className="inline-flex min-h-11 items-center gap-2 text-sm text-signal-600" href="/directory"><ArrowLeft size={16} />{c.title}</Link>
     <p className="mt-8 text-sm font-semibold text-ink-400">{c[profile.kind]}</p>
     <h1 className="mt-2 font-display text-4xl font-semibold tracking-tight text-ink-50 sm:text-6xl">{profile.display_name}</h1>
-    <p className="my-6 text-lg text-ink-300">{profile.summary}</p>
+    <p className="my-6 whitespace-pre-line break-words text-lg text-ink-300">{profile.summary}</p>
     <dl className="divide-y divide-ink-700 border-y border-ink-700">
       {[[c.expertise, profile.expertise], [c.country, profile.country && country.of(profile.country)],
         [c.language, profile.language && language.of(profile.language)]].map(([label, value]) => value && <div key={label} className="grid grid-cols-2 gap-4 py-3">
