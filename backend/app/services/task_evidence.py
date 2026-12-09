@@ -3,8 +3,10 @@ import asyncio
 import hashlib
 import io
 import os
+import re
 import uuid
 import zipfile
+import zlib
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
@@ -26,24 +28,73 @@ DOCUMENT_TYPES = {'application/pdf': 'pdf', DOCX: 'docx'}
 FILE_TYPES = {**PHOTO_TYPES, **DOCUMENT_TYPES}
 
 
-def document_type(data: bytes) -> str | None:
-    """A PDF, or a Word document without macros, recognized from its content."""
-    if data.startswith(b'%PDF-'):
-        return 'application/pdf'
-    if not data.startswith(b'PK\x03\x04'):
-        return None
+# A Word file is a zip archive: inspect it without ever inflating more than these bounds.
+MAX_ZIP_ENTRIES = 300
+MAX_XML_PART_BYTES = 1024 * 1024
+MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
+MAX_COMPRESSION_RATIO = 100
+DOCX_MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
+# Parts that run code, embed other files or pull content from elsewhere when opened.
+UNSAFE_PARTS = ('word/embeddings/', 'activex', 'oleobject', 'vbaproject', 'vbadata', 'customui')
+UNSAFE_CONTENT = (b'macroenabled', b'vbaproject', b'activex', b'oleobject', b'template.main+xml')
+EXTERNAL_TARGET = re.compile(rb'targetmode\s*=\s*["\']external["\']')
+UNSAFE_RELATIONSHIPS = (b'attachedtemplate', b'oleobject', b'activex', b'vbaproject', b'subdocument')
+# Best effort: these markers make a PDF act when opened. Compressed object streams can hide them.
+UNSAFE_PDF = (b'/JavaScript', b'/Launch', b'/EmbeddedFile', b'/RichMedia', b'/XFA')
+UNSAFE_DOCUMENT = 'Save this document as a PDF without links to outside content, then add it again'
+
+
+def bounded_read(archive, info) -> bytes:
+    with archive.open(info) as part:
+        content = part.read(MAX_XML_PART_BYTES + 1)
+    if len(content) > MAX_XML_PART_BYTES:
+        raise HTTPException(415, UNSAFE_DOCUMENT)
+    return content
+
+
+def docx_type(data: bytes) -> str | None:
+    """A plain Word document: no macros, embedded objects, templates or outside content."""
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
-            names = set(archive.namelist())
+            entries = archive.infolist()
+            if len(entries) > MAX_ZIP_ENTRIES:
+                raise HTTPException(415, UNSAFE_DOCUMENT)
+            total = 0
+            for info in entries:
+                total += info.file_size
+                ratio = info.file_size / max(info.compress_size, 1)
+                if (info.flag_bits & 0x1 or total > MAX_UNCOMPRESSED_BYTES
+                        or (info.file_size > 64 * 1024 and ratio > MAX_COMPRESSION_RATIO)):
+                    raise HTTPException(415, UNSAFE_DOCUMENT)
+            names = {info.filename: info for info in entries}
             if '[Content_Types].xml' not in names or 'word/document.xml' not in names:
                 return None
-            if any(name.lower().endswith('vbaproject.bin') for name in names):
-                return None
-            if b'macroEnabled' in archive.read('[Content_Types].xml'):
-                return None
-    except (zipfile.BadZipFile, KeyError, ValueError, RuntimeError):
+            if any(marker in name.lower() for name in names for marker in UNSAFE_PARTS):
+                raise HTTPException(415, UNSAFE_DOCUMENT)
+            types = bounded_read(archive, names['[Content_Types].xml']).lower()
+            if DOCX_MAIN.encode() not in types or any(marker in types for marker in UNSAFE_CONTENT):
+                raise HTTPException(415, UNSAFE_DOCUMENT)
+            for name, info in names.items():
+                if not name.lower().endswith('.rels'):
+                    continue
+                relations = bounded_read(archive, info).lower()
+                if EXTERNAL_TARGET.search(relations) or any(m in relations for m in UNSAFE_RELATIONSHIPS):
+                    raise HTTPException(415, UNSAFE_DOCUMENT)
+    except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, ValueError, RuntimeError,
+            EOFError, NotImplementedError, OSError, zlib.error):
         return None
     return DOCX
+
+
+def document_type(data: bytes) -> str | None:
+    """A PDF or a plain Word document, recognized from its content alone."""
+    if data.startswith(b'%PDF-'):
+        if any(marker in data for marker in UNSAFE_PDF):
+            raise HTTPException(415, UNSAFE_DOCUMENT)
+        return 'application/pdf'
+    if data.startswith(b'PK\x03\x04'):
+        return docx_type(data)
+    return None
 
 
 def photo_type(data: bytes) -> str:
@@ -118,7 +169,8 @@ async def upload_photo(db, task_id, user, upload: UploadFile):
         data.extend(chunk)
         if len(data) > MAX_PHOTO_BYTES:
             raise HTTPException(413, 'Each file must be at most 10 MB')
-    media_type = photo_type(data)
+    # Archive inspection is CPU work on untrusted input: keep it off the event loop.
+    media_type = await asyncio.to_thread(photo_type, bytes(data))
     # Serialize the final assignment/funding/dependency check and the file limit.
     _, task = await load_execution_task(db, task_id)
     if not task.human_contract_json:

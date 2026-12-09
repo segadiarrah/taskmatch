@@ -3,6 +3,8 @@ import io
 import uuid
 import zipfile
 
+import pytest
+
 from sqlalchemy import select
 
 from app.models import Assignment, Task
@@ -139,11 +141,18 @@ async def test_a_delivered_mission_cannot_be_released(market):
     assert mission['actions']['can_withdraw'] is False
 
 
-def docx(extra=None):
+CONTENT_TYPES = ('<Types><Override PartName="/word/document.xml" ContentType="application/'
+                 'vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
+RELS = ('<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/'
+        'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
+
+
+def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED):
     buffer = io.BytesIO()
-    with zipfile.ZipFile(buffer, 'w') as archive:
-        archive.writestr('[Content_Types].xml', '<Types/>')
+    with zipfile.ZipFile(buffer, 'w', compression) as archive:
+        archive.writestr('[Content_Types].xml', types)
         archive.writestr('word/document.xml', '<w:document/>')
+        archive.writestr('word/_rels/document.xml.rels', RELS)
         for name, value in (extra or {}).items():
             archive.writestr(name, value)
     return buffer.getvalue()
@@ -159,7 +168,36 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
         read = await market.http.get(response.json()['reference'].removeprefix('/api/v1'), headers=market.headers['owner'])
         assert read.status_code == 200 and read.content == data and read.headers['content-type'].startswith(kind)
         assert read.headers['content-disposition'].startswith('attachment;')
-    macro = await upload(market, task, data=docx({'word/vbaProject.bin': 'x'}))
-    assert macro.status_code == 415
-    assert 'PDF or Word' in macro.json()['detail']
+        assert read.headers['x-content-type-options'] == 'nosniff'
     assert (await upload(market, task, data=b'PK\x03\x04 not a zip')).status_code == 415
+
+
+EXTERNAL = ('<Relationships><Relationship Id="r9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            'relationships/image" Target="https://tracker.example/x.png" TargetMode=\'External\'/></Relationships>')
+TEMPLATE = ('<Relationships><Relationship Id="r9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+            'relationships/attachedTemplate" Target="file:///template.dotm"/></Relationships>')
+
+
+@pytest.mark.parametrize('data', [
+    docx({'word/vbaProject.bin': 'x'}),
+    docx({'word/embeddings/oleObject1.bin': 'x'}),
+    docx({'word/activeX/activeX1.xml': '<ax/>'}),
+    docx({'word/_rels/settings.xml.rels': EXTERNAL}),
+    docx({'word/_rels/settings.xml.rels': TEMPLATE}),
+    docx(types=CONTENT_TYPES.replace('document.main+xml', 'document.macroEnabled.main+xml')),
+    docx(types=CONTENT_TYPES.replace('wordprocessingml.document.main', 'WordprocessingML.Template.Main')),
+    docx(types='<Types/>'),
+    # Decompression bomb: a tiny upload that would inflate far beyond any limit.
+    docx({'word/media/huge.xml': 'a' * (60 * 1024 * 1024)}, compression=zipfile.ZIP_DEFLATED),
+    docx({'word/_rels/big.xml.rels': ' ' * (2 * 1024 * 1024)}),
+    docx({f'word/part{i}.xml': '' for i in range(400)}),
+    b'%PDF-1.7\n1 0 obj<</OpenAction<</S/JavaScript/JS(app.alert(1))>>>>endobj\n%%EOF',
+    b'%PDF-1.7\n1 0 obj<</Type/EmbeddedFile>>endobj\n%%EOF',
+])
+async def test_active_or_oversized_documents_are_refused(market, data):
+    from test_task_evidence import assigned
+    task = await assigned(market)
+    response = await upload(market, task, data=data, content_type='application/octet-stream')
+    assert response.status_code == 415, response.text
+    async with market.db() as db:
+        assert not (await db.get(Task, uuid.UUID(task['task_id']))).input_spec_json.get('_evidence_files')
