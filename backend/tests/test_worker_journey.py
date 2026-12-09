@@ -2,6 +2,7 @@
 import io
 import uuid
 import zipfile
+import zlib
 
 import pytest
 
@@ -154,29 +155,103 @@ async def test_a_delivered_mission_cannot_be_released(market):
     assert mission['actions']['can_withdraw'] is False
 
 
-CONTENT_TYPES = ('<Types><Override PartName="/word/document.xml" ContentType="application/'
+
+def pdf(objects, catalog_extra=b''):
+    """Classic xref PDF. objects: list of bytes bodies for objects 4.. ; 1 catalog, 2 pages, 3 page."""
+    bodies = [b'<< /Type /Catalog /Pages 2 0 R ' + catalog_extra + b'>>',
+              b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+              b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>', *objects]
+    out = bytearray(b'%PDF-1.7\n')
+    offsets = []
+    for i, body in enumerate(bodies, 1):
+        offsets.append(len(out))
+        out += b'%d 0 obj\n' % i + body + b'\nendobj\n'
+    xref = len(out)
+    out += b'xref\n0 %d\n0000000000 65535 f \n' % (len(bodies) + 1)
+    for o in offsets:
+        out += b'%010d 00000 n \n' % o
+    out += b'trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n' % (len(bodies) + 1, xref)
+    return bytes(out)
+
+
+def pdf_object_stream(hidden):
+    """Object 5 lives compressed inside object stream 4; only an xref stream points at it."""
+    bodies = {1: b'<< /Type /Catalog /Pages 2 0 R /Extra 5 0 R >>',
+              2: b'<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+              3: b'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 10 10] >>'}
+    header = b'5 0 '
+    raw = zlib.compress(header + hidden)
+    bodies[4] = (b'<< /Type /ObjStm /N 1 /First %d /Filter /FlateDecode /Length %d >>\nstream\n' % (len(header), len(raw))
+                 + raw + b'\nendstream')
+    out = bytearray(b'%PDF-1.7\n')
+    offsets = {}
+    for i in (1, 2, 3, 4):
+        offsets[i] = len(out)
+        out += b'%d 0 obj\n' % i + bodies[i] + b'\nendobj\n'
+    offsets[6] = len(out)
+    rows = b'\x00' + (0).to_bytes(4, 'big') + b'\xff\xff'
+    for i in (1, 2, 3, 4):
+        rows += b'\x01' + offsets[i].to_bytes(4, 'big') + b'\x00\x00'
+    rows += b'\x02' + (4).to_bytes(4, 'big') + b'\x00\x00'
+    rows += b'\x01' + offsets[6].to_bytes(4, 'big') + b'\x00\x00'
+    out += (b'6 0 obj\n<< /Type /XRef /Size 7 /W [1 4 2] /Root 1 0 R /Length %d >>\nstream\n' % len(rows)
+            + rows + b'\nendstream\nendobj\n')
+    out += b'startxref\n%d\n%%%%EOF\n' % offsets[6]
+    return bytes(out)
+
+
+def encrypted_pdf():
+    from pypdf import PdfWriter
+    writer = PdfWriter()
+    writer.add_blank_page(10, 10)
+    writer.encrypt('secret', algorithm='RC4-128')
+    buffer = io.BytesIO()
+    writer.write(buffer)
+    return buffer.getvalue()
+
+
+NS = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+CONTENT_TYPES = ('<?xml version="1.0" encoding="UTF-8"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+                 '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+                 '<Default Extension="xml" ContentType="application/xml"/>'
+                 '<Override PartName="/word/document.xml" ContentType="application/'
                  'vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>')
-RELS = ('<Relationships><Relationship Id="r1" Type="http://schemas.openxmlformats.org/'
-        'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>')
 
 
-def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED):
+def rels(*relations):
+    body = ''.join(f'<Relationship Id="r{i}" {r}/>' for i, r in enumerate(relations))
+    return f'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">{body}</Relationships>'
+
+
+ROOT_RELS = rels(f'Type="{NS}officeDocument" Target="word/document.xml"')
+DOC_RELS = rels(f'Type="{NS}styles" Target="styles.xml"',
+                f'Type="{NS}hyperlink" Target="https://example.org/source" TargetMode="External"')
+
+
+def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED, document_rels=DOC_RELS):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', compression) as archive:
         archive.writestr('[Content_Types].xml', types)
+        archive.writestr('_rels/.rels', ROOT_RELS)
         archive.writestr('word/document.xml', '<w:document/>')
-        archive.writestr('word/_rels/document.xml.rels', RELS)
+        archive.writestr('word/_rels/document.xml.rels', document_rels)
         for name, value in (extra or {}).items():
             archive.writestr(name, value)
     return buffer.getvalue()
 
 
+PLAIN_PDF = pdf([])
+
+
 async def test_writers_can_attach_pdf_and_word_documents(market):
     from test_task_evidence import assigned
     task = await assigned(market)
-    pdf = b'%PDF-1.7\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n'
-    for data, kind in ((pdf, 'application/pdf'), (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document')):
-        response = await upload(market, task, data=data, filename='texte', content_type='application/octet-stream')
+    accepted = ((PLAIN_PDF, 'application/pdf'),
+                (pdf_object_stream(b'<< /Title (Relecture) >>'), 'application/pdf'),
+                (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+    for data, kind in accepted:
+        # The uploaded name and type are ignored; ours are served, always as an attachment.
+        response = await upload(market, task, data=data, filename='texte.html', content_type='text/html')
         assert response.status_code == 201, response.text
         read = await market.http.get(response.json()['reference'].removeprefix('/api/v1'), headers=market.headers['owner'])
         assert read.status_code == 200 and read.content == data and read.headers['content-type'].startswith(kind)
@@ -185,27 +260,44 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
     assert (await upload(market, task, data=b'PK\x03\x04 not a zip')).status_code == 415
 
 
-EXTERNAL = ('<Relationships><Relationship Id="r9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
-            'relationships/image" Target="https://tracker.example/x.png" TargetMode=\'External\'/></Relationships>')
-TEMPLATE = ('<Relationships><Relationship Id="r9" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
-            'relationships/attachedTemplate" Target="file:///template.dotm"/></Relationships>')
+def utf16(text):
+    return text.encode('utf-16')
 
 
 @pytest.mark.parametrize('data', [
+    # Word: macros, embedded objects, controls, templates and outside content.
     docx({'word/vbaProject.bin': 'x'}),
     docx({'word/embeddings/oleObject1.bin': 'x'}),
     docx({'word/activeX/activeX1.xml': '<ax/>'}),
-    docx({'word/_rels/settings.xml.rels': EXTERNAL}),
-    docx({'word/_rels/settings.xml.rels': TEMPLATE}),
+    docx(document_rels=rels(f'Type="{NS}image" Target="https://tracker.example/x.png" TargetMode=\'EXTERNAL\'')),
+    docx(document_rels=rels(f'TargetMode="External" Target="file:///t.dotm" Type="{NS}attachedTemplate"')),
+    docx(document_rels=rels(f'Type="{NS}subDocument" Target="other.docx"')),
+    docx(document_rels=rels(f'Type="{NS}oleObject" Target="embeddings/x.bin"')),
     docx(types=CONTENT_TYPES.replace('document.main+xml', 'document.macroEnabled.main+xml')),
     docx(types=CONTENT_TYPES.replace('wordprocessingml.document.main', 'WordprocessingML.Template.Main')),
     docx(types='<Types/>'),
-    # Decompression bomb: a tiny upload that would inflate far beyond any limit.
+    # Parser differentials: other encodings, entities, duplicate or escaped part names.
+    docx({'word/_rels/settings.xml.rels': utf16(rels(f'Type="{NS}attachedTemplate" Target="x"'))}),
+    docx(document_rels='<?xml version="1.0" encoding="ISO-8859-1"?>' + DOC_RELS),
+    docx(document_rels='<!DOCTYPE r [<!ENTITY t "External">]>' + DOC_RELS),
+    docx({'word/_rels/Document.xml.rels': rels(f'Type="{NS}attachedTemplate" Target="x"')}),
+    docx({'word/%64ocument.xml': '<w:document/>'}),
+    docx({'../outside.xml': '<x/>'}),
+    docx({'word\\_rels\\x.rels': '<x/>'}),
+    # Size: a tiny upload that would inflate far beyond any limit, oversized XML, too many parts.
     docx({'word/media/huge.xml': 'a' * (60 * 1024 * 1024)}, compression=zipfile.ZIP_DEFLATED),
     docx({'word/_rels/big.xml.rels': ' ' * (2 * 1024 * 1024)}),
     docx({f'word/part{i}.xml': '' for i in range(400)}),
-    b'%PDF-1.7\n1 0 obj<</OpenAction<</S/JavaScript/JS(app.alert(1))>>>>endobj\n%%EOF',
-    b'%PDF-1.7\n1 0 obj<</Type/EmbeddedFile>>endobj\n%%EOF',
+    # PDF: actions and attachments, also behind escaped names and inside compressed object streams.
+    pdf([], catalog_extra=b'/OpenAction 4 0 R '),
+    pdf([b'<< /Type /Action /S /J#61vaScript >>']),
+    pdf([b'<< /Type /Annot /J#53 (app.alert(1)) >>']),
+    pdf([b'<< /Type /Action /S /Launch /F (calc.exe) >>']),
+    pdf([b'<< /Names << /EmbeddedFiles 5 0 R >> >>']),
+    pdf_object_stream(b'<< /S /JavaScript /JS (app.alert(1)) >>'),
+    pdf_object_stream(b'<< /Type /Annot /AA << /O 7 0 R >> >>'),
+    encrypted_pdf(),
+    b'%PDF-1.7\nnot really a pdf',
 ])
 async def test_active_or_oversized_documents_are_refused(market, data):
     from test_task_evidence import assigned

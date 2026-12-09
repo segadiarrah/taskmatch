@@ -8,6 +8,8 @@ import uuid
 import zipfile
 import zlib
 from pathlib import Path
+from urllib.parse import unquote
+from xml.etree import ElementTree
 
 from fastapi import HTTPException, UploadFile
 from sqlalchemy import select
@@ -28,28 +30,69 @@ DOCUMENT_TYPES = {'application/pdf': 'pdf', DOCX: 'docx'}
 FILE_TYPES = {**PHOTO_TYPES, **DOCUMENT_TYPES}
 
 
-# A Word file is a zip archive: inspect it without ever inflating more than these bounds.
+# Document checks are hardening, not a guarantee. They refuse what we can recognize as
+# active or outside content after parsing the file the way a reader would; they do not
+# sandbox the reader. Files are stored privately and always served as attachments with
+# our own content type and `nosniff`, and the recipient is told who provided them.
 MAX_ZIP_ENTRIES = 300
 MAX_XML_PART_BYTES = 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
-DOCX_MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
-# Parts that run code, embed other files or pull content from elsewhere when opened.
-UNSAFE_PARTS = ('word/embeddings/', 'activex', 'oleobject', 'vbaproject', 'vbadata', 'customui')
-UNSAFE_CONTENT = (b'macroenabled', b'vbaproject', b'activex', b'oleobject', b'template.main+xml')
-EXTERNAL_TARGET = re.compile(rb'targetmode\s*=\s*["\']external["\']')
-UNSAFE_RELATIONSHIPS = (b'attachedtemplate', b'oleobject', b'activex', b'vbaproject', b'subdocument')
-# Best effort: these markers make a PDF act when opened. Compressed object streams can hide them.
-UNSAFE_PDF = (b'/JavaScript', b'/Launch', b'/EmbeddedFile', b'/RichMedia', b'/XFA')
+MAX_PDF_OBJECTS = 20_000
 UNSAFE_DOCUMENT = 'Save this document as a PDF without links to outside content, then add it again'
+DOCX_MAIN = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml'
+OFFICE = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships/'
+PACKAGE = 'http://schemas.openxmlformats.org/package/2006/relationships/'
+MICROSOFT = 'http://schemas.microsoft.com/office/'
+HYPERLINK = OFFICE + 'hyperlink'
+# The ordinary parts of a Word document. Any other relationship refuses the file.
+ALLOWED_RELATIONSHIPS = {OFFICE + name for name in (
+    'officeDocument', 'styles', 'settings', 'numbering', 'fontTable', 'theme', 'webSettings',
+    'footnotes', 'endnotes', 'header', 'footer', 'comments', 'image', 'hyperlink',
+    'extended-properties', 'custom-properties', 'customXml', 'customXmlProps', 'glossaryDocument')} | {
+    PACKAGE + 'metadata/core-properties', PACKAGE + 'metadata/thumbnail',
+    MICROSOFT + '2007/relationships/stylesWithEffects', MICROSOFT + '2011/relationships/people',
+    MICROSOFT + '2011/relationships/commentsExtended', MICROSOFT + '2016/09/relationships/commentsIds',
+    MICROSOFT + '2018/08/relationships/commentsExtensible'}
+UNSAFE_PARTS = ('word/embeddings/', 'activex', 'oleobject', 'vbaproject', 'vbadata')
+UNSAFE_CONTENT_TYPES = ('macroenabled', 'template', 'vbaproject', 'activex', 'oleobject')
+XML_ENCODING = re.compile(rb'^\s*<\?xml[^>]*?encoding\s*=\s*["\']([^"\']*)["\']')
+UNSAFE_PDF_KEYS = {'/JS', '/JavaScript', '/Launch', '/EmbeddedFile', '/EmbeddedFiles', '/RichMedia',
+                   '/XFA', '/OpenAction', '/AA'}
+UNSAFE_PDF_ACTIONS = {'/JavaScript', '/Launch', '/SubmitForm', '/ImportData', '/GoToR', '/GoToE'}
 
 
-def bounded_read(archive, info) -> bytes:
+def refuse():
+    raise HTTPException(415, UNSAFE_DOCUMENT)
+
+
+def part_key(name: str) -> str:
+    return unquote(name).replace('\\', '/').lstrip('/').lower()
+
+
+def parse_xml(archive, info):
+    """Read one small XML part as plain UTF-8 without declarations that change its meaning."""
     with archive.open(info) as part:
         content = part.read(MAX_XML_PART_BYTES + 1)
     if len(content) > MAX_XML_PART_BYTES:
-        raise HTTPException(415, UNSAFE_DOCUMENT)
-    return content
+        refuse()
+    if content.startswith((b'\xff\xfe', b'\xfe\xff', b'\x00\x00\xfe\xff')) or b'\x00' in content:
+        refuse()
+    content = content.removeprefix(b'\xef\xbb\xbf')
+    upper = content.upper()
+    if b'<!DOCTYPE' in upper or b'<!ENTITY' in upper:
+        refuse()
+    declared = XML_ENCODING.match(content)
+    if declared and declared.group(1).lower().replace(b'_', b'-') not in (b'utf-8', b'utf8'):
+        refuse()
+    try:
+        return ElementTree.fromstring(content)
+    except ElementTree.ParseError:
+        refuse()
+
+
+def local(tag: str) -> str:
+    return tag.rsplit('}', 1)[-1]
 
 
 def docx_type(data: bytes) -> str | None:
@@ -58,39 +101,94 @@ def docx_type(data: bytes) -> str | None:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             entries = archive.infolist()
             if len(entries) > MAX_ZIP_ENTRIES:
-                raise HTTPException(415, UNSAFE_DOCUMENT)
-            total = 0
+                refuse()
+            total, seen = 0, set()
+            # Every entry is inspected, including a second one with the same name.
             for info in entries:
+                name = info.filename
+                key = part_key(name)
+                if ('\\' in name or name.startswith('/') or '..' in key.split('/')
+                        or key.startswith('/') or key in seen):
+                    refuse()
+                seen.add(key)
                 total += info.file_size
                 ratio = info.file_size / max(info.compress_size, 1)
                 if (info.flag_bits & 0x1 or total > MAX_UNCOMPRESSED_BYTES
                         or (info.file_size > 64 * 1024 and ratio > MAX_COMPRESSION_RATIO)):
-                    raise HTTPException(415, UNSAFE_DOCUMENT)
-            names = {info.filename: info for info in entries}
-            if '[Content_Types].xml' not in names or 'word/document.xml' not in names:
+                    refuse()
+                if any(marker in key for marker in UNSAFE_PARTS):
+                    refuse()
+            if '[content_types].xml' not in seen or 'word/document.xml' not in seen:
                 return None
-            if any(marker in name.lower() for name in names for marker in UNSAFE_PARTS):
-                raise HTTPException(415, UNSAFE_DOCUMENT)
-            types = bounded_read(archive, names['[Content_Types].xml']).lower()
-            if DOCX_MAIN.encode() not in types or any(marker in types for marker in UNSAFE_CONTENT):
-                raise HTTPException(415, UNSAFE_DOCUMENT)
-            for name, info in names.items():
-                if not name.lower().endswith('.rels'):
-                    continue
-                relations = bounded_read(archive, info).lower()
-                if EXTERNAL_TARGET.search(relations) or any(m in relations for m in UNSAFE_RELATIONSHIPS):
-                    raise HTTPException(415, UNSAFE_DOCUMENT)
+            main_type = None
+            for info in entries:
+                key = part_key(info.filename)
+                if key == '[content_types].xml':
+                    for element in parse_xml(archive, info).iter():
+                        kind = (element.get('ContentType') or '').lower()
+                        if any(marker in kind for marker in UNSAFE_CONTENT_TYPES):
+                            refuse()
+                        if local(element.tag) == 'Override' and part_key(element.get('PartName') or '') == 'word/document.xml':
+                            main_type = kind
+                elif key.endswith('.rels'):
+                    for element in parse_xml(archive, info).iter():
+                        if local(element.tag) != 'Relationship':
+                            continue
+                        kind = element.get('Type') or ''
+                        mode = (element.get('TargetMode') or 'Internal').lower()
+                        if kind not in ALLOWED_RELATIONSHIPS or (mode != 'internal' and kind != HYPERLINK):
+                            refuse()
+            if main_type != DOCX_MAIN:
+                refuse()
     except (zipfile.BadZipFile, zipfile.LargeZipFile, KeyError, ValueError, RuntimeError,
             EOFError, NotImplementedError, OSError, zlib.error):
         return None
     return DOCX
 
 
+def scan_pdf_value(value, depth=0):
+    from pypdf.generic import ArrayObject, DictionaryObject
+    if depth > 64:
+        refuse()
+    if isinstance(value, DictionaryObject):
+        for key, item in value.items():
+            if key in UNSAFE_PDF_KEYS or (key == '/S' and item in UNSAFE_PDF_ACTIONS):
+                refuse()
+            if key == '/Type' and item in ('/EmbeddedFile', '/RichMedia'):
+                refuse()
+            scan_pdf_value(item, depth + 1)
+    elif isinstance(value, ArrayObject):
+        for item in value:
+            scan_pdf_value(item, depth + 1)
+
+
+def pdf_is_plain(data: bytes) -> None:
+    """Parse the PDF as a reader would (escaped names, object streams) and refuse actions."""
+    from pypdf import PdfReader
+    from pypdf.generic import IndirectObject
+    try:
+        reader = PdfReader(io.BytesIO(data), strict=False)
+        if reader.is_encrypted:
+            refuse()
+        trailer = reader.trailer
+        ids = {(number, generation) for generation, table in reader.xref.items() for number in table}
+        ids |= {(number, 0) for number in reader.xref_objStm}
+        if len(ids) > MAX_PDF_OBJECTS:
+            refuse()
+        scan_pdf_value(trailer)
+        scan_pdf_value(trailer['/Root'].get_object())
+        for number, generation in sorted(ids):
+            scan_pdf_value(IndirectObject(number, generation, reader).get_object())
+    except HTTPException:
+        raise
+    except Exception:  # noqa: BLE001 - a PDF we cannot read completely is refused.
+        refuse()
+
+
 def document_type(data: bytes) -> str | None:
     """A PDF or a plain Word document, recognized from its content alone."""
     if data.startswith(b'%PDF-'):
-        if any(marker in data for marker in UNSAFE_PDF):
-            raise HTTPException(415, UNSAFE_DOCUMENT)
+        pdf_is_plain(data)
         return 'application/pdf'
     if data.startswith(b'PK\x03\x04'):
         return docx_type(data)
