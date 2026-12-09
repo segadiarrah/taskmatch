@@ -3,6 +3,8 @@ import type { FieldLabels } from "./types";
 export const fieldLabels: FieldLabels = {
   email: { en: "Email address", fr: "Adresse e-mail", es: "Correo electrónico", pt: "E-mail", zh: "电子邮箱" },
   password: { en: "Password", fr: "Mot de passe", es: "Contraseña", pt: "Senha", zh: "密码" },
+  current_password: { en: "Current password", fr: "Mot de passe actuel", es: "Contraseña actual", pt: "Senha atual", zh: "当前密码" },
+  new_password: { en: "New password", fr: "Nouveau mot de passe", es: "Nueva contraseña", pt: "Nova senha", zh: "新密码" },
   full_name: { en: "Name", fr: "Nom", es: "Nombre", pt: "Nome", zh: "姓名" },
   organization_name: { en: "Organization", fr: "Organisation", es: "Organización", pt: "Organização", zh: "组织" },
   name: { en: "Name", fr: "Nom", es: "Nombre", pt: "Nome", zh: "名称" },
