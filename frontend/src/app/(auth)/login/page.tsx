@@ -3,7 +3,7 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "@/components/public/localized-link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { authIntentHref, parsePublicIntent, rememberedIntent, postAuthDestination } from "@/lib/public-intent";
+import { authIntentHref, parsePublicIntent, rememberedIntent, postAuthDestination, safeNextPath } from "@/lib/public-intent";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTranslation, type Locale } from "@/lib/i18n";
@@ -34,7 +34,7 @@ const COPY: Record<
   en: {
     title: "Welcome back",
     subtitle: "Sign in to your TaskMatch account",
-    email: "Email or admin username",
+    email: "Email address",
     emailPlaceholder: "you@company.com",
     password: "Password",
     passwordPlaceholder: "Enter your password",
@@ -47,12 +47,12 @@ const COPY: Record<
     inactive: "Your account is deactivated. Contact support.",
     failed: "Could not sign in. Please try again.",
     rateLimited: "Too many attempts. Please wait and try again.",
-    required: "Enter your email or admin username and password.",
+    required: "Enter your email address and your password.",
   },
   fr: {
     title: "Bon retour",
     subtitle: "Connectez-vous à votre compte TaskMatch",
-    email: "E-mail ou identifiant administrateur",
+    email: "Adresse e-mail",
     emailPlaceholder: "vous@entreprise.com",
     password: "Mot de passe",
     passwordPlaceholder: "Saisissez votre mot de passe",
@@ -65,12 +65,12 @@ const COPY: Record<
     inactive: "Votre compte est désactivé. Contactez l’assistance.",
     failed: "Connexion impossible. Veuillez réessayer.",
     rateLimited: "Trop de tentatives. Patientez avant de réessayer.",
-    required: "Saisissez votre e-mail ou identifiant administrateur et votre mot de passe.",
+    required: "Saisissez votre adresse e-mail et votre mot de passe.",
   },
   es: {
     title: "Bienvenido de nuevo",
     subtitle: "Inicia sesión en tu cuenta TaskMatch",
-    email: "Correo o usuario administrador",
+    email: "Correo electrónico",
     emailPlaceholder: "tu@empresa.com",
     password: "Contraseña",
     passwordPlaceholder: "Introduce tu contraseña",
@@ -83,12 +83,12 @@ const COPY: Record<
     inactive: "Tu cuenta está desactivada. Contacta con soporte.",
     failed: "No se pudo iniciar sesión. Inténtalo de nuevo.",
     rateLimited: "Demasiados intentos. Espera y vuelve a intentarlo.",
-    required: "Introduce tu correo o usuario administrador y tu contraseña.",
+    required: "Introduce tu correo electrónico y tu contraseña.",
   },
   zh: {
     title: "欢迎回来",
     subtitle: "登录你的 TaskMatch 账户",
-    email: "邮箱或管理员用户名",
+    email: "电子邮箱",
     emailPlaceholder: "you@company.com",
     password: "密码",
     passwordPlaceholder: "请输入密码",
@@ -101,12 +101,12 @@ const COPY: Record<
     inactive: "您的账户已停用。请联系支持团队。",
     failed: "无法登录，请重试。",
     rateLimited: "尝试次数过多，请稍后重试。",
-    required: "请输入邮箱或管理员用户名以及密码。",
+    required: "请输入电子邮箱和密码。",
   },
   pt: {
     title: "Bem-vindo de volta",
     subtitle: "Entre na sua conta TaskMatch",
-    email: "E-mail ou nome de administrador",
+    email: "Endereço de e-mail",
     emailPlaceholder: "voce@empresa.com",
     password: "Senha",
     passwordPlaceholder: "Digite a sua senha",
@@ -119,12 +119,15 @@ const COPY: Record<
     inactive: "A sua conta está desativada. Contate a equipe de suporte.",
     failed: "Não foi possível entrar. Tente novamente.",
     rateLimited: "Demasiadas tentativas. Aguarde e tente novamente.",
-    required: "Preencha o e-mail ou nome de administrador e a senha.",
+    required: "Preencha o endereço de e-mail e a senha.",
   },
 };
 
 function LoginForm() {
-  const urlIntent = parsePublicIntent(useSearchParams().get("intent"));
+  const params = useSearchParams();
+  const urlIntent = parsePublicIntent(params.get("intent"));
+  // Where the person was going when the session was needed; same-site paths only.
+  const next = safeNextPath(params.get("next"));
   const [savedIntent] = useState(rememberedIntent);
   const intent = urlIntent ?? savedIntent;
   const router = useRouter();
@@ -137,8 +140,8 @@ function LoginForm() {
   const [isLoading, setIsLoading] = useState(false);
 
   useEffect(() => {
-    if (user) router.replace(postAuthDestination(user.role, intent));
-  }, [user, router, intent]);
+    if (user) router.replace(postAuthDestination(user.role, intent, { next, accountIntent: user.intent }));
+  }, [user, router, intent, next]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -152,7 +155,7 @@ function LoginForm() {
 
     try {
       const user = await login(email, password);
-      router.push(postAuthDestination(user.role, intent));
+      router.replace(postAuthDestination(user.role, intent, { next, accountIntent: user.intent }));
     } catch (err) {
       const detail = err instanceof ApiError && err.body && typeof err.body === "object" && "detail" in err.body ? err.body.detail : undefined;
       setError(err instanceof ApiError
@@ -241,7 +244,7 @@ function LoginForm() {
 
       <div className="mt-6 text-center text-sm text-ink-400">
         {c.noAccount}{" "}
-        <Link href={authIntentHref("register", intent)} className="font-medium text-signal-400 hover:underline">
+        <Link href={authIntentHref("register", intent, next)} className="font-medium text-signal-400 hover:underline">
           {c.createOne}
         </Link>
       </div>

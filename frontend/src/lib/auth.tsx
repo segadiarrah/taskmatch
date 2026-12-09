@@ -4,15 +4,19 @@ import { captureCampaign, clearRegistrationContext, parsePublicIntent, rememberI
 import type { Locale } from "@/lib/locales";
 import { analyticsAllowed } from "@/lib/analytics-consent";
 import React, { createContext, useContext, useEffect, useState, useCallback } from "react";
-import { API_BASE_URL, ApiError, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
+import { API_BASE_URL, ApiError, SESSION_EXPIRED_EVENT, apiErrorMessage, apiGet, apiPost } from "@/lib/api";
 
 export interface User {
   id: string;
   email: string;
   full_name: string;
+  organization_name?: string | null;
   role: "client" | "agent_developer" | "admin";
   is_active: boolean;
   created_at: string;
+  /** The journey the account was opened for ("work", "project"…); only on the person's own profile. */
+  intent?: PublicIntent | null;
+  email_verified?: boolean;
 }
 
 interface AuthState {
@@ -28,6 +32,10 @@ interface AuthActions {
   register: (data: RegisterData) => Promise<void>;
   logout: () => void;
   retrySession: () => Promise<void>;
+  /** Re-read the profile after the person changed it. */
+  refreshUser: () => Promise<void>;
+  /** Keep this session after a password change signed every other one out. */
+  replaceToken: (token: string) => void;
 }
 
 interface RegisterData {
@@ -77,6 +85,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [fetchUser]);
 
   useEffect(() => {
+    // An expired session only forgets the user here. Pages that need a session
+    // redirect to login themselves; public pages and account links stay open.
+    const expire = () => {
+      setUser(null);
+      setToken(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, expire);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, expire);
+  }, []);
+
+  useEffect(() => {
     captureCampaign();
     const entryIntent = parsePublicIntent(new URLSearchParams(window.location.search).get("intent"));
     if (entryIntent) rememberIntent(entryIntent);
@@ -120,6 +139,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     await login(data.email, data.password);
   };
 
+  const refreshUser = useCallback(async () => {
+    const userData = await apiGet<User>("/v1/auth/me");
+    setUser(userData);
+  }, []);
+
+  const replaceToken = useCallback((next: string) => {
+    localStorage.setItem("auth_token", next);
+    setToken(next);
+  }, []);
+
   const logout = () => {
     localStorage.removeItem("auth_token");
     setToken(null);
@@ -139,6 +168,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         register,
         logout,
         retrySession,
+        refreshUser,
+        replaceToken,
       }}
     >
       {children}

@@ -3,7 +3,8 @@
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "@/components/public/localized-link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { authIntentHref, captureCampaign, rememberedIntent, rememberIntent, parsePublicIntent, postAuthDestination, registrationRole, type PublicIntent } from "@/lib/public-intent";
+import { authIntentHref, captureCampaign, rememberedIntent, rememberIntent, parsePublicIntent, postAuthDestination, registrationRole, safeNextPath, type PublicIntent } from "@/lib/public-intent";
+import { REGISTRATION_FIELDS, emailLooksComplete, fieldProblems, type FieldProblem } from "@/lib/account-forms";
 import { COPY as JOURNEY_COPY } from "@/lib/landing-copy";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
@@ -26,6 +27,13 @@ const COPY: Record<
     failed: string;
     required: string;
     emailExists: string;
+    signInInstead: string;
+    emailExistsEnd: string;
+    emailMissingDomain: string;
+    emailInvalid: string;
+    nameRequired: string;
+    nameTooLong: string;
+    pwTooLong: string;
     invalidDetails: string;
     rateLimited: string;
     intent: string;
@@ -75,7 +83,14 @@ const COPY: Record<
     privacy: "Privacy Policy",
     haveAccount: "Already have an account?",
     signIn: "Sign in",
-    emailExists: "An account with this email already exists. Sign in instead.",
+    emailExists: "An account with this email already exists. ",
+    emailExistsEnd: ".",
+    signInInstead: "Sign in instead",
+    emailMissingDomain: "Incomplete email address: the end of the domain is missing (.com, .org…).",
+    emailInvalid: "Enter a full email address, for example name@example.com.",
+    nameRequired: "Enter your name or the name of your business.",
+    nameTooLong: "The name is too long: 256 characters at most.",
+    pwTooLong: "The password is too long: 128 characters at most.",
     invalidDetails: "Check your name, email and password, then try again.",
     rateLimited: "Too many attempts. Please wait and try again.",
     required: "Enter your name, email and password.",
@@ -106,7 +121,14 @@ const COPY: Record<
     privacy: "Politique de confidentialité",
     haveAccount: "Vous avez déjà un compte ?",
     signIn: "Se connecter",
-    emailExists: "Un compte existe déjà avec cet e-mail. Connectez-vous.",
+    emailExists: "Un compte existe déjà avec cet e-mail. ",
+    emailExistsEnd: ".",
+    signInInstead: "Connectez-vous",
+    emailMissingDomain: "Adresse e-mail incomplète\u00a0: il manque la fin du domaine (.fr, .com…).",
+    emailInvalid: "Saisissez une adresse e-mail complète, par exemple nom@exemple.fr.",
+    nameRequired: "Indiquez votre nom ou celui de votre activité.",
+    nameTooLong: "Le nom est trop long\u00a0: 256\u00a0caractères au maximum.",
+    pwTooLong: "Le mot de passe est trop long\u00a0: 128\u00a0caractères au maximum.",
     invalidDetails: "Vérifiez votre nom, votre e-mail et votre mot de passe, puis réessayez.",
     rateLimited: "Trop de tentatives. Patientez avant de réessayer.",
     required: "Saisissez votre nom, votre e-mail et votre mot de passe.",
@@ -137,7 +159,14 @@ const COPY: Record<
     privacy: "Política de privacidad",
     haveAccount: "¿Ya tienes una cuenta?",
     signIn: "Iniciar sesión",
-    emailExists: "Ya existe una cuenta con este correo. Inicia sesión.",
+    emailExists: "Ya existe una cuenta con este correo. ",
+    emailExistsEnd: ".",
+    signInInstead: "Inicia sesión",
+    emailMissingDomain: "Correo incompleto: falta la terminación del dominio (.es, .com…).",
+    emailInvalid: "Escribe un correo completo, por ejemplo nombre@ejemplo.com.",
+    nameRequired: "Escribe tu nombre o el de tu actividad.",
+    nameTooLong: "El nombre es demasiado largo: 256 caracteres como máximo.",
+    pwTooLong: "La contraseña es demasiado larga: 128 caracteres como máximo.",
     invalidDetails: "Comprueba tu nombre, correo y contraseña e inténtalo de nuevo.",
     rateLimited: "Demasiados intentos. Espera y vuelve a intentarlo.",
     required: "Introduce tu nombre, correo y contraseña.",
@@ -168,7 +197,14 @@ const COPY: Record<
     privacy: "隐私政策",
     haveAccount: "已有账户？",
     signIn: "登录",
-    emailExists: "此邮箱已注册，请登录。",
+    emailExists: "此邮箱已注册，",
+    emailExistsEnd: "。",
+    signInInstead: "请登录",
+    emailMissingDomain: "邮箱地址不完整：缺少域名后缀（如 .com、.cn）。",
+    emailInvalid: "请输入完整的邮箱地址，例如 name@example.com。",
+    nameRequired: "请填写您的姓名或业务名称。",
+    nameTooLong: "名称过长：最多 256 个字符。",
+    pwTooLong: "密码过长：最多 128 个字符。",
     invalidDetails: "请检查姓名、邮箱和密码后重试。",
     rateLimited: "尝试次数过多，请稍后重试。",
     required: "请输入姓名、邮箱和密码。",
@@ -199,7 +235,14 @@ const COPY: Record<
     privacy: "Política de Privacidade",
     haveAccount: "Já tem uma conta?",
     signIn: "Entrar",
-    emailExists: "Já existe uma conta com este e-mail. Entre na sua conta.",
+    emailExists: "Já existe uma conta com este e-mail. ",
+    emailExistsEnd: ".",
+    signInInstead: "Entre na sua conta",
+    emailMissingDomain: "E-mail incompleto: falta a terminação do domínio (.pt, .com…).",
+    emailInvalid: "Escreva um e-mail completo, por exemplo nome@exemplo.com.",
+    nameRequired: "Indique o seu nome ou o da sua atividade.",
+    nameTooLong: "O nome é demasiado longo: 256 caracteres no máximo.",
+    pwTooLong: "A senha é demasiado longa: 128 caracteres no máximo.",
     invalidDetails: "Verifique o nome, o e-mail e a senha e tente novamente.",
     rateLimited: "Demasiadas tentativas. Aguarde e tente novamente.",
     required: "Preencha o nome, o e-mail e a senha.",
@@ -208,8 +251,23 @@ const COPY: Record<
 
 type Countries = ReturnType<typeof countryOptions>;
 
+const FIELDS = REGISTRATION_FIELDS;
+const [NAME_FIELD, EMAIL_FIELD, PASSWORD_FIELD] = FIELDS;
+type Field = typeof FIELDS[number];
+const NAME_MAX = 256;
+const PASSWORD_MIN = 8;
+const PASSWORD_MAX = 128;
+
+function problemCopy(c: (typeof COPY)[Locale], field: Field, problem: FieldProblem): string {
+  if (field === "email") return problem === "missingDomain" ? c.emailMissingDomain : c.emailInvalid;
+  if (field === "password") return problem === "tooLong" ? c.pwTooLong : c.pwTooShort;
+  return problem === "tooLong" ? c.nameTooLong : c.nameRequired;
+}
+
 function RegisterForm({ initialLocale, initialCountries }: { initialLocale: string; initialCountries: Countries }) {
-  const urlIntent = parsePublicIntent(useSearchParams().get("intent"));
+  const params = useSearchParams();
+  const urlIntent = parsePublicIntent(params.get("intent"));
+  const next = safeNextPath(params.get("next"));
   const router = useRouter();
   const { register, user } = useAuth();
   const { locale } = useTranslation();
@@ -226,27 +284,45 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<string | null>(null);
+  const [accountExists, setAccountExists] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Partial<Record<Field, string>>>({});
   const [isLoading, setIsLoading] = useState(false);
+  const errorRef = React.useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (user) router.replace(postAuthDestination(user.role, intent));
-  }, [user, router, intent]);
+    if (user) router.replace(postAuthDestination(user.role, intent, { next }));
+  }, [user, router, intent, next]);
+
+  // On a phone the form is taller than the screen: bring the problem into view.
+  useEffect(() => {
+    if (error || accountExists) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [error, accountExists]);
+
+  function showFieldErrors(errors: Partial<Record<Field, string>>) {
+    setFieldErrors(errors);
+    const first = FIELDS.find(field => errors[field]);
+    if (first) {
+      const input = document.getElementById(first);
+      input?.scrollIntoView({ block: "center", behavior: "smooth" });
+      input?.focus({ preventScroll: true });
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setAccountExists(false);
+    setFieldErrors({});
 
     if (!fullName.trim() || !email.trim() || !password) {
       setError(c.required);
       return;
     }
-    if (!e.currentTarget.querySelector<HTMLInputElement>("#email")?.validity.valid) {
-      setError(c.invalidDetails);
-      return;
-    }
-
-    if (password.length < 8) {
-      setError(c.pwTooShort);
+    const local: Partial<Record<Field, string>> = {};
+    if (!emailLooksComplete(email)) local.email = email.includes("@") && !email.trim().endsWith("@") ? c.emailMissingDomain : c.emailInvalid;
+    if (password.length < PASSWORD_MIN) local.password = c.pwTooShort;
+    if (Object.keys(local).length) {
+      showFieldErrors(local);
       return;
     }
 
@@ -258,21 +334,31 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
         email, password, full_name: fullName, role,
         attribution: { ...captureCampaign(), intent, language: locale, ...(country ? { country } : {}) },
       });
-      router.push(postAuthDestination(role, intent));
+      router.push(postAuthDestination(role, intent, { next }));
     } catch (err) {
       const detail = err instanceof ApiError && err.body && typeof err.body === "object" && "detail" in err.body ? err.body.detail : undefined;
-      setError(err instanceof ApiError
-        ? detail === "A user with this email already exists" ? c.emailExists
-          : err.status === 422 ? c.invalidDetails
-            : err.status === 429 ? c.rateLimited : c.failed
-        : c.failed);
+      if (detail === "A user with this email already exists") {
+        setAccountExists(true);
+      } else if (err instanceof ApiError && err.status === 422) {
+        const problems = fieldProblems(err.body, FIELDS, { full_name: fullName, email, password });
+        const errors: Partial<Record<Field, string>> = {};
+        for (const field of FIELDS) if (problems[field]) errors[field] = problemCopy(c, field, problems[field]);
+        if (Object.keys(errors).length) showFieldErrors(errors);
+        else setError(c.invalidDetails);
+      } else {
+        setError(err instanceof ApiError && err.status === 429 ? c.rateLimited : c.failed);
+      }
     } finally {
       setIsLoading(false);
     }
   };
 
   const inputClass =
-    "w-full rounded-md border border-input bg-ink-950/60 px-4 py-3 text-sm text-ink-50 placeholder:text-ink-600 focus:border-signal-500 focus:outline-none focus:ring-1 focus:ring-signal-500";
+    "w-full rounded-md border border-input bg-ink-950/60 px-4 py-3 text-sm text-ink-50 placeholder:text-ink-600 focus:border-signal-500 focus:outline-none focus:ring-1 focus:ring-signal-500 aria-[invalid=true]:border-danger";
+  const fieldError = (field: Field) => fieldErrors[field]
+    ? <p id={`${field}-error`} className="mt-1.5 text-sm text-danger">{fieldErrors[field]}</p>
+    : null;
+  const describedBy = (field: Field) => (fieldErrors[field] ? `${field}-error` : undefined);
 
   return (
     <Reveal>
@@ -281,13 +367,6 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
         <p className="mt-1.5 text-sm text-ink-400">{selectedIntent ? c.title : c.subtitle}</p>
         {intent === "work" && <p className="mt-3 text-sm leading-6 text-ink-300">{journey.workAvailability}</p>}
       </div>
-
-      {error && (
-        <div role="alert" className="mb-4 flex items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          {error}
-        </div>
-      )}
 
       <fieldset className="mb-6">
         <legend className="mb-2 text-sm font-medium text-ink-200">{c.intent}</legend>
@@ -308,10 +387,14 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             required
+            maxLength={NAME_MAX}
             autoComplete="name"
             autoFocus
+            aria-invalid={fieldErrors.full_name ? true : undefined}
+            aria-describedby={describedBy(NAME_FIELD)}
             className={inputClass}
           />
+          {fieldError(NAME_FIELD)}
         </div>
 
         <div>
@@ -325,9 +408,15 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
+            maxLength={320}
             autoComplete="email"
+            autoCapitalize="none"
+            spellCheck={false}
+            aria-invalid={fieldErrors.email ? true : undefined}
+            aria-describedby={describedBy(EMAIL_FIELD)}
             className={inputClass}
           />
+          {fieldError(EMAIL_FIELD)}
         </div>
 
         <div>
@@ -342,9 +431,13 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
             onChange={(e) => setPassword(e.target.value)}
             required
             autoComplete="new-password"
-            minLength={8}
+            minLength={PASSWORD_MIN}
+            maxLength={PASSWORD_MAX}
+            aria-invalid={fieldErrors.password ? true : undefined}
+            aria-describedby={describedBy(PASSWORD_FIELD)}
             className={inputClass}
           />
+          {fieldError(PASSWORD_FIELD)}
         </div>
 
         <div>
@@ -354,6 +447,15 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
             {countries.map(option => <option key={option.code} value={option.code}>{option.name}</option>)}
           </select>
         </div>
+
+        {(error || accountExists) && (
+          <div ref={errorRef} role="alert" className="flex items-center gap-2 rounded-md border border-danger/40 bg-danger/10 px-4 py-3 text-sm text-danger">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {accountExists
+              ? <span>{c.emailExists}<Link href={authIntentHref("login", intent, next)} className="font-semibold underline">{c.signInInstead}</Link>{c.emailExistsEnd}</span>
+              : error}
+          </div>
+        )}
 
         <button
           type="submit"
@@ -388,7 +490,7 @@ function RegisterForm({ initialLocale, initialCountries }: { initialLocale: stri
 
       <div className="mt-6 text-center text-sm text-ink-400">
         {c.haveAccount}{" "}
-        <Link href={authIntentHref("login", intent)} className="font-medium text-signal-400 hover:underline">
+        <Link href={authIntentHref("login", intent, next)} className="font-medium text-signal-400 hover:underline">
           {c.signIn}
         </Link>
       </div>

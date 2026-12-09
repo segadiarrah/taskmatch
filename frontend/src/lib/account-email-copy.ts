@@ -2,7 +2,7 @@ export const accountEmailCopy = {
   en: {
     noScript: "Enable JavaScript to use an account link, or contact support.",
     reset: "Reset your password", verify: "Verify your email", email: "Email address", password: "New password (at least 8 characters)",
-    send: "Send a link", confirm: "Confirm", requested: "If the account is eligible, check your inbox for the link.",
+    send: "Send a link", confirm: "Confirm", requested: "If an account uses this address, a link is on its way: check your inbox, including spam. Only one link is sent every 5 minutes.",
     verified: "Your email address is verified.", resetDone: "Your password has been updated.",
     unavailable: "New email links are temporarily unavailable.", checking: "Checking whether email links are available…",
     invalid: "This link has expired or has already been used.", retryLink: "Request a new link", error: "The request could not be completed. Try again or contact support.",
@@ -12,7 +12,7 @@ export const accountEmailCopy = {
   fr: {
     noScript: "Activez JavaScript pour utiliser un lien de compte, ou contactez l’assistance.",
     reset: "Réinitialiser le mot de passe", verify: "Vérifier votre adresse e-mail", email: "Adresse e-mail", password: "Nouveau mot de passe (8 caractères minimum)",
-    send: "Envoyer un lien", confirm: "Confirmer", requested: "Si le compte est éligible, consultez votre messagerie pour y retrouver le lien.",
+    send: "Envoyer un lien", confirm: "Confirmer", requested: "Si un compte utilise cette adresse, un lien vient de lui être envoyé\u00a0: consultez votre messagerie, y compris les courriers indésirables. Un seul lien est envoyé toutes les 5\u00a0minutes.",
     verified: "Votre adresse e-mail est confirmée.", resetDone: "Votre mot de passe a été modifié.",
     unavailable: "L’envoi de nouveaux liens est temporairement indisponible.", checking: "Vérification de la disponibilité de l’envoi…",
     invalid: "Ce lien a expiré ou a déjà été utilisé.", retryLink: "Demander un nouveau lien", error: "La demande n’a pas abouti. Réessayez ou contactez l’assistance.",
@@ -22,7 +22,7 @@ export const accountEmailCopy = {
   zh: {
     noScript: "请启用 JavaScript 以使用账户链接，或联系支持团队。",
     reset: "重置密码", verify: "验证电子邮箱", email: "电子邮箱", password: "新密码（至少 8 个字符）",
-    send: "发送链接", confirm: "确认", requested: "如果账户符合条件，请到收件箱查看链接。",
+    send: "发送链接", confirm: "确认", requested: "如果有账户使用此邮箱，链接已发出：请查看收件箱（包括垃圾邮件）。每 5 分钟只发送一个链接。",
     verified: "您的电子邮箱已验证。", resetDone: "您的密码已更新。",
     unavailable: "暂时无法发送新的邮件链接。", checking: "正在检查能否发送邮件链接…",
     invalid: "此链接已过期或已使用。", retryLink: "申请新链接", error: "请求未能完成。请重试或联系支持团队。",
@@ -32,7 +32,7 @@ export const accountEmailCopy = {
   es: {
     noScript: "Activa JavaScript para usar un enlace de cuenta o contacta con soporte.",
     reset: "Restablecer contraseña", verify: "Verificar tu correo", email: "Correo electrónico", password: "Nueva contraseña (mínimo 8 caracteres)",
-    send: "Enviar un enlace", confirm: "Confirmar", requested: "Si tu cuenta cumple los requisitos, busca el enlace en tu bandeja de entrada.",
+    send: "Enviar un enlace", confirm: "Confirmar", requested: "Si una cuenta usa esta dirección, se le ha enviado un enlace: revisa tu bandeja de entrada, incluido el spam. Solo se envía un enlace cada 5 minutos.",
     verified: "Tu correo electrónico está verificado.", resetDone: "Tu contraseña se ha actualizado.",
     unavailable: "El envío de nuevos enlaces está temporalmente suspendido.", checking: "Comprobando la disponibilidad del envío…",
     invalid: "Este enlace ha caducado o ya se ha utilizado.", retryLink: "Solicitar un enlace nuevo", error: "No se pudo completar la solicitud. Inténtalo de nuevo o contacta con soporte.",
@@ -42,7 +42,7 @@ export const accountEmailCopy = {
   pt: {
     noScript: "Ative o JavaScript para usar um link de conta ou fale com o suporte.",
     reset: "Redefinir a senha", verify: "Verificar seu e-mail", email: "E-mail", password: "Nova senha (mínimo de 8 caracteres)",
-    send: "Enviar link", confirm: "Confirmar", requested: "Se a conta for elegível, procure o link na sua caixa de entrada.",
+    send: "Enviar link", confirm: "Confirmar", requested: "Se uma conta usar este endereço, foi-lhe enviado um link: veja a sua caixa de entrada, incluindo o spam. Só é enviado um link a cada 5 minutos.",
     verified: "Seu e-mail está verificado.", resetDone: "Sua senha foi atualizada.",
     unavailable: "O envio de novos links está temporariamente indisponível.", checking: "Verificando a disponibilidade do envio…",
     invalid: "Este link expirou ou já foi usado.", retryLink: "Solicitar um novo link", error: "Não foi possível concluir a solicitação. Tente novamente ou fale com o suporte.",

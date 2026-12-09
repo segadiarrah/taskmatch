@@ -40,9 +40,17 @@ function getAuthToken(): string | null {
   return localStorage.getItem("auth_token");
 }
 
+/**
+ * Fired when the API refuses the stored session. The auth provider forgets the
+ * user; only pages that need a session (the dashboard shell) send the person to
+ * the login page, with a way back. Public pages and account links stay put.
+ */
+export const SESSION_EXPIRED_EVENT = "taskmatch:session-expired";
+
 function clearAuthToken() {
   if (typeof window === "undefined") return;
   localStorage.removeItem("auth_token");
+  window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
 }
 
 async function request<T>(
@@ -72,11 +80,10 @@ async function request<T>(
   }
 
   if (!response.ok) {
-    if (response.status === 401 && getAuthToken() === token) {
+    // Only a token that was sent and refused is an expired session. A request
+    // made without a token (or after another tab replaced it) leaves it alone.
+    if (response.status === 401 && token && getAuthToken() === token) {
       clearAuthToken();
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/login")) {
-        window.location.href = "/login";
-      }
     }
 
     let errorBody: unknown;
