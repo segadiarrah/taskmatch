@@ -45,6 +45,17 @@ def _parse_spec(job: Job) -> dict[str, Any]:
     return parsed if isinstance(parsed, dict) else {}
 
 
+class PricingUnavailable(ValueError):
+    """The execution provider cannot price work right now (operator repair needed)."""
+
+
+#: What a client is told when pricing is down. The operator-facing reason is
+#: logged; the client only needs to know it is temporary and not their doing.
+PRICING_UNAVAILABLE_PUBLIC = (
+    "Pricing is temporarily unavailable. Nothing was charged; try again in a few minutes"
+)
+
+
 def pricing_provider() -> dict:
     """Freeze the explicitly configured execution route, never another provider."""
     provider = settings.EXECUTION_PROVIDER
@@ -60,7 +71,7 @@ def pricing_provider() -> dict:
             and cfg.get("refresh_status") == "catalog"):
         return {"provider": "openai", "selected_model": settings.PRICING_DEFAULT_MODEL,
                 "base_url": providers.CATALOG["openai"]["base_url"]}
-    raise ValueError("The configured execution provider must be an enabled provider with a key and an available priced model; repair or refresh its configuration")
+    raise PricingUnavailable("The configured execution provider must be an enabled provider with a key and an available priced model; repair or refresh its configuration")
 
 
 def pricing_model() -> str:
@@ -143,7 +154,7 @@ async def create_quote_for_job(
         from app.services.human_tasks import create_human_quote
         return await create_human_quote(db, job)
     if not tasks:
-        raise ValueError(f"Job {job_id} has no tasks to price")
+        raise ValueError("This project has no tasks to price yet")
 
     if (job.currency or pricing_service.BASE_CURRENCY) != "EUR":
         raise ValueError("New quotes must use EUR")

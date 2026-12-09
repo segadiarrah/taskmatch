@@ -16,7 +16,7 @@ from app.models.quote import Quote, QuoteStatus
 from app.models.user import User
 from app.models.task import Task
 from app.services import first_project_offer, quote_service
-from app.services.stripe_gateway import get_gateway, to_minor
+from app.services.stripe_gateway import StripeGatewayError, get_gateway, to_minor
 
 ACTIVE_FUNDING = (
     "creating",
@@ -173,8 +173,25 @@ async def queue_user_payouts(db, user_id):
             operation.last_error = None
 
 
+def quote_payable(quote):
+    """A new Checkout may only start on the latest quote while it is still open.
+
+    Superseded, declined or expired quotes are never payable, and neither is a
+    quote that expires before a Checkout session could (30 minutes minimum).
+    """
+    return bool(
+        quote
+        and quote.is_actionable
+        and (not quote.valid_until or quote.valid_until > now() + timedelta(minutes=30))
+    )
+
+
 async def funding_view(db, job):
     funding = await latest_funding(db, job.id)
+    # A session that is already open (or an attempt being recovered) keeps its
+    # own contract; only starting a new Checkout depends on the current quote.
+    starting_new = not funding or funding.status in ("cancelled", "expired")
+    quote = await quote_service.current_quote(db, job.id) if starting_new else None
     rows = (
         await db.execute(
             select(PaymentRecord, User.full_name)
@@ -199,8 +216,8 @@ async def funding_view(db, job):
         "can_checkout": job.billing_mode == "stripe"
         and job.status == JobStatus.quoted
         and (
-            not funding
-            or funding.status in ("creating", "checkout_pending", "cancelled", "expired")
+            (funding is not None and funding.status in ("creating", "checkout_pending"))
+            or (starting_new and quote_payable(quote))
         ),
         "can_cancel": bool(funding and funding.status in ("creating", "checkout_pending")),
         "error": funding.last_error if funding else None,
@@ -393,12 +410,16 @@ async def create_checkout(db, job, user, expected_quote_id=None):
     generation, funding_id, job_id = funding.generation, funding.id, job.id
     data = funding.checkout_request
     await db.commit()
-    remote = await get_gateway().request(
-        "POST",
-        "/checkout/sessions",
-        data=data,
-        idempotency_key=f"taskmatch:checkout:{funding_id}:{generation}",
-    )
+    try:
+        remote = await get_gateway().request(
+            "POST",
+            "/checkout/sessions",
+            data=data,
+            idempotency_key=f"taskmatch:checkout:{funding_id}:{generation}",
+        )
+    except StripeGatewayError as exc:
+        await _close_refused_attempt(db, job_id, funding_id, generation, exc)
+        raise
     if recovering:
         remote = await get_gateway().request(
             "GET",
@@ -422,6 +443,52 @@ async def create_checkout(db, job, user, expected_quote_id=None):
         current.checkout_url = None
         await first_project_offer.release(db, current)
     return checkout_view(current)
+
+
+def _definitely_not_created(exc):
+    """Whether Stripe's answer proves no session exists under the idempotency key.
+
+    Stripe replays the saved result of a request that started executing, so a
+    session created under this key would come back as a success, never as a
+    4xx. A 4xx refusal therefore means nothing was created. 409 (the same key
+    still in flight) and 429 are excluded, as are network errors and 5xx, whose
+    outcome is unknown and must be retried with the exact same request.
+    """
+    return (
+        not exc.retryable
+        and 400 <= exc.status_code < 500
+        and exc.status_code not in (409, 429)
+        and exc.provider_type != "idempotency_error"
+    )
+
+
+async def _close_refused_attempt(db, job_id, funding_id, generation, exc):
+    """Release a Checkout attempt Stripe refused, so the client can pay again.
+
+    Left in ``creating``, a refused attempt is retried with the same frozen
+    request (and the same, soon too-close, ``expires_at``) until it needs an
+    administrator, and it blocks cancelling and re-quoting meanwhile. Marking
+    it ``expired`` lets the next payment start a new generation with a fresh
+    idempotency key and expiry; it changes nothing that was ever sent to Stripe.
+    """
+    if not _definitely_not_created(exc):
+        return
+    await db.rollback()
+    await locked_job(db, job_id)
+    current = await db.get(JobFunding, funding_id, populate_existing=True)
+    if (
+        current is None
+        or current.generation != generation
+        or current.status != "creating"
+        or current.checkout_session_id
+    ):
+        await db.rollback()
+        return
+    current.status = "expired"
+    current.checkout_url = None
+    current.last_error = None
+    await first_project_offer.release(db, current)
+    await db.commit()
 
 
 async def confirm_checkout(db, session):

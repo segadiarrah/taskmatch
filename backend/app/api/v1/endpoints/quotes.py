@@ -240,9 +240,7 @@ async def accept_quote(
     if not quote.is_actionable:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Quote is already {quote.status.value if hasattr(quote.status, 'value') else quote.status}"
-            ),
+            detail="Quote is no longer actionable",
         )
 
     await quote_service.accept_quote(db, quote)
@@ -339,6 +337,12 @@ async def refresh_quote(
 
     try:
         quote = await quote_service.create_quote_for_job(db, job_id)
+    except quote_service.PricingUnavailable as exc:
+        logger.error("quote.refresh_unavailable", job_id=str(job_id), error=str(exc))
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail=quote_service.PRICING_UNAVAILABLE_PUBLIC,
+        ) from exc
     except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exc)

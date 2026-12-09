@@ -37,13 +37,22 @@ class FakeStripe:
         self.calls = []
         self.hook = None
         self.lose_create = False
+        self.refuse_create = False
+        self.unreachable = False
 
     async def handle(self, req):
         path = req.url.path.removeprefix("/v1")
         data = {k: v[0] for k, v in parse_qs(req.content.decode()).items()}
         self.calls.append((req.method, path, data, req.headers.get("idempotency-key")))
         key = req.headers.get("idempotency-key")
+        if self.unreachable:
+            raise httpx.ConnectError("payment service unreachable")
         if req.method == "POST" and path == "/checkout/sessions":
+            if self.refuse_create and key not in self.keys:
+                # Stripe validated nothing into existence: no session, no saved key.
+                return httpx.Response(400, json={"error": {
+                    "type": "invalid_request_error", "code": "parameter_invalid_integer",
+                    "message": "expires_at must be at least 30 minutes in the future"}})
             if key not in self.keys:
                 idx = len(self.sessions) + 1
                 sid = f"cs_test_{idx}"
@@ -428,3 +437,64 @@ async def test_admin_payment_dto_serializes_numeric_amounts_and_explicit_legacy_
     assert row["gross_amount"] == 10.0 and row["platform_fee"] == 1.25 and row["net_amount"] == 8.75
     assert row["billing_mode"] == "legacy_manual"
     assert row["provider"] == "stripe" and row["funding_id"] is None
+
+
+async def test_refused_checkout_creation_lets_the_client_pay_again(market, stripe):
+    plan = await planned_job(market)
+    job_id = plan["job"]["id"]
+    stripe.refuse_create = True
+    await request(market, "POST", f"/billing/jobs/{job_id}/checkout", expected=502)
+    view = await request(market, "GET", f"/billing/jobs/{job_id}")
+    assert view["status"] == "expired"
+    assert view["can_checkout"] is True and view["can_cancel"] is False
+    stripe.refuse_create = False
+    session = await request(market, "POST", f"/billing/jobs/{job_id}/checkout")
+    assert session["status"] == "checkout_pending"
+    keys = [c[3] for c in stripe.calls if c[0] == "POST" and c[1] == "/checkout/sessions"]
+    assert len(keys) == 2 and keys[0] != keys[1]
+    assert len(stripe.sessions) == 1
+
+
+async def test_unknown_outcome_is_retried_identically_until_stripe_refuses_it(
+    market, stripe, monkeypatch
+):
+    plan = await planned_job(market)
+    job_id = plan["job"]["id"]
+    stripe.unreachable = True
+    await request(market, "POST", f"/billing/jobs/{job_id}/checkout", expected=503)
+    async with market.db() as db:
+        fund = await billing.latest_funding(db, uuid.UUID(job_id))
+        assert fund.status == "creating" and fund.checkout_session_id is None
+        later = fund.checkout_started_at + timedelta(minutes=45)
+    # The outcome is unknown: the attempt stays open and is never released.
+    view = await request(market, "GET", f"/billing/jobs/{job_id}")
+    assert view["status"] == "creating"
+    stripe.unreachable = False
+    stripe.refuse_create = True
+    monkeypatch.setattr(billing, "now", lambda: later)
+    await request(market, "POST", f"/billing/jobs/{job_id}/checkout", expected=502)
+    creates = [c for c in stripe.calls if c[0] == "POST" and c[1] == "/checkout/sessions"]
+    assert len({c[3] for c in creates}) == 1 and all(c[2] == creates[0][2] for c in creates)
+    async with market.db() as db:
+        assert (await billing.latest_funding(db, uuid.UUID(job_id))).status == "expired"
+    # A quote changed while the attempt was frozen can now be refreshed, and paid.
+    monkeypatch.setattr(billing, "now", lambda: later - timedelta(minutes=45))
+    stripe.refuse_create = False
+    session = await request(market, "POST", f"/billing/jobs/{job_id}/checkout")
+    assert session["status"] == "checkout_pending"
+    assert len(stripe.sessions) == 1
+
+
+async def test_superseded_quote_is_not_payable_until_requoted(market, stripe):
+    plan = await planned_job(market)
+    job_id = plan["job"]["id"]
+    assert (await request(market, "GET", f"/billing/jobs/{job_id}"))["can_checkout"] is True
+    await request(market, "PUT", f"/jobs/{job_id}/delivery", json={"mode": "dataset"})
+    view = await request(market, "GET", f"/billing/jobs/{job_id}")
+    assert view["can_checkout"] is False
+    await request(market, "POST", f"/billing/jobs/{job_id}/checkout", expected=409)
+    assert not stripe.sessions
+    await request(market, "POST", f"/jobs/{job_id}/quote/refresh")
+    assert (await request(market, "GET", f"/billing/jobs/{job_id}"))["can_checkout"] is True
+    await request(market, "POST", f"/billing/jobs/{job_id}/checkout")
+    assert len(stripe.sessions) == 1

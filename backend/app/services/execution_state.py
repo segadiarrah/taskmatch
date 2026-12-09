@@ -156,3 +156,43 @@ async def recover_task(db, task_id, user, body):
         'user_id': str(user.id), 'quote_id': preview['quote_id'], 'execution': preview['execution']})
     await db.flush()
     return {'status': 'pending', 'task_id': str(task.id)}
+
+
+#: Billing-operation states as a client may read them. Anything still queued or
+#: running is "working"; anything an operator must look at is "blocked". Errors
+#: themselves are internal (they can name providers, budgets or keys).
+_CLIENT_EXECUTION = {'pending': 'working', 'processing': 'working',
+                     'blocked': 'blocked', 'failed': 'blocked'}
+
+
+async def client_execution_states(db, job, tasks):
+    """Per-task and job-level execution state for the job owner.
+
+    Returns ``({task_id: 'working' | 'blocked'}, 'working' | 'blocked' | None)``.
+    Only the current generation of each task counts, so an old, superseded
+    attempt never shows a finished task as blocked.
+    """
+    if job.status not in ('bidding', 'in_progress') or not tasks:
+        return {}, None
+    by_id = {str(t.id): t for t in tasks}
+    operations = (await db.execute(select(BillingOperation).where(
+        BillingOperation.kind == 'execute_task', BillingOperation.entity_id.in_(list(by_id)))
+        .order_by(BillingOperation.created_at.desc()))).scalars()
+    states = {}
+    for op in operations:
+        task = by_id[op.entity_id]
+        generation = int((task.input_spec_json or {}).get('_execution_generation', 0))
+        if op.entity_id in states or (op.payload or {}).get('generation', 0) != generation:
+            continue
+        state = _CLIENT_EXECUTION.get(op.status)
+        if state and task.status in execution.EXECUTABLE:
+            states[op.entity_id] = state
+    dispatch = (await db.execute(select(BillingOperation.status).where(
+        BillingOperation.kind == 'execute', BillingOperation.entity_id == str(job.id))
+        .order_by(BillingOperation.created_at.desc()).limit(1))).scalar_one_or_none()
+    job_state = _CLIENT_EXECUTION.get(dispatch) if dispatch else None
+    if 'blocked' in states.values():
+        job_state = 'blocked'
+    elif job_state != 'blocked' and states:
+        job_state = 'working'
+    return states, job_state
