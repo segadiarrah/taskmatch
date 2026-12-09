@@ -56,3 +56,11 @@ test("a 422 from the directory API is mapped to its fields", () => {
   });
   assert.equal(serverFieldIssues({ detail: "Executor not found" }), null);
 });
+
+test("what a held payment reports is read in the person's language, without the provider's name", async () => {
+  const { localizePaymentError } = await loadSource("lib/api-error-copy.ts");
+  const held = "Stripe reports a refund or dispute. Work and transfers are blocked.";
+  assert.match(localizePaymentError(held, "fr"), /^Le prestataire de paiement signale un remboursement ou un litige/);
+  for (const locale of ["fr", "es", "pt", "zh"]) assert.doesNotMatch(localizePaymentError(held, locale), /Stripe|payment service|blocked/);
+  assert.equal(localizePaymentError(held, "en"), "payment service reports a refund or dispute. Work and transfers are blocked.");
+});

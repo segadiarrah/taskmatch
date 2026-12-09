@@ -4,7 +4,7 @@ import zh from "../src/i18n/zh";
 import pt from "../src/i18n/pt";
 import { displayCopy } from "../src/lib/display-copy";
 import { formatDeliveryRequirement } from "../src/lib/utils";
-import { localizeApiError } from "../src/lib/api-error-copy";
+import { localizePaymentError } from "../src/lib/api-error-copy";
 
 const dictionaries = { fr, zh, pt };
 const date = "2026-09-24T12:00:00Z";
@@ -65,7 +65,7 @@ for (const locale of Object.keys(dictionaries) as Array<keyof typeof dictionarie
     await expect(page.getByText("Original user-authored evaluation", { exact: true })).toBeVisible();
     await expect(page.getByText(/capability=95|NaN|5200/)).toHaveCount(0);
     await expect(page.getByTestId("funding-status")).toHaveText(copy.billing.status.refund_pending);
-    await expect(page.getByRole("alert").filter({ hasText: localizeApiError(fundingError, locale) })).toBeVisible();
+    await expect(page.getByRole("alert").filter({ hasText: localizePaymentError(fundingError, locale) })).toBeVisible();
     await page.getByRole("button", { name: copy.billing.refresh, exact: true }).click();
     await expect(page.getByTestId("funding-status")).toHaveText(copy.billing.status.refund_pending);
     await expect(page.getByTestId("billing-error")).toBeVisible();
