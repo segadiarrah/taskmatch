@@ -65,6 +65,7 @@ export interface PublicDirectoryCard {
 export const directoryFormCopy = {
   en: {
     named: "{field}: {problem}",
+    expertiseHint: "A few words, for example: web writing, proofreading, translation.",
     rules: "Leave out e-mail addresses, links and phone numbers: clients reach you through TaskMatch. Line breaks are fine in the description.",
     fix: "The profile was not published. Correct the fields marked below.",
     required: "This field is required.", tooShort: "Enter at least {count} characters.", tooLong: "Keep this under {count} characters.",
@@ -75,6 +76,7 @@ export const directoryFormCopy = {
   },
   fr: {
     named: "{field} : {problem}",
+    expertiseHint: "Quelques mots, par exemple : rédaction web, relecture, traduction.",
     rules: "N’indiquez ni adresse e-mail, ni lien, ni numéro de téléphone : les clients vous contactent via TaskMatch. Les retours à la ligne sont acceptés dans la description.",
     fix: "Le profil n’a pas été publié. Corrigez les champs signalés ci-dessous.",
     required: "Ce champ est obligatoire.", tooShort: "Saisissez au moins {count} caractères.", tooLong: "Ne dépassez pas {count} caractères.",
@@ -85,6 +87,7 @@ export const directoryFormCopy = {
   },
   es: {
     named: "{field}: {problem}",
+    expertiseHint: "Unas palabras, por ejemplo: redacción web, corrección, traducción.",
     rules: "No incluyas correos electrónicos, enlaces ni números de teléfono: los clientes te contactan a través de TaskMatch. Puedes usar saltos de línea en la descripción.",
     fix: "El perfil no se ha publicado. Corrige los campos señalados abajo.",
     required: "Este campo es obligatorio.", tooShort: "Escribe al menos {count} caracteres.", tooLong: "No superes los {count} caracteres.",
@@ -95,6 +98,7 @@ export const directoryFormCopy = {
   },
   pt: {
     named: "{field}: {problem}",
+    expertiseHint: "Algumas palavras, por exemplo: redação web, revisão, tradução.",
     rules: "Não inclua endereços de e-mail, ligações nem números de telefone: os clientes contactam-no através da TaskMatch. Pode usar quebras de linha na descrição.",
     fix: "O perfil não foi publicado. Corrija os campos assinalados abaixo.",
     required: "Este campo é obrigatório.", tooShort: "Escreva pelo menos {count} caracteres.", tooLong: "Não ultrapasse {count} caracteres.",
@@ -105,6 +109,7 @@ export const directoryFormCopy = {
   },
   zh: {
     named: "{field}：{problem}",
+    expertiseHint: "简短几个词，例如：网页撰稿、校对、翻译。",
     rules: "请勿填写电子邮箱、链接或电话号码：客户会通过 TaskMatch 与您联系。简介中可以换行。",
     fix: "资料尚未发布。请修改下方标出的字段。",
     required: "此字段为必填项。", tooShort: "请至少输入 {count} 个字符。", tooLong: "请勿超过 {count} 个字符。",

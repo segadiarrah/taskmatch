@@ -83,6 +83,7 @@ export const FORM = { name: "display_name", expertise: "expertise", summary: "su
 export const FORM_ORDER = [FORM.name, FORM.expertise, FORM.summary, FORM.country, FORM.language] as const;
 export const errorId = (id: string) => id + "-error";
 export const countId = (id: string) => id + "-count";
+export const hintId = (id: string) => id + "-hint";
 
 /** Replace "{key}" placeholders of a localized sentence. */
 export function fill(template: string, values: Record<string, string | number | undefined>): string {

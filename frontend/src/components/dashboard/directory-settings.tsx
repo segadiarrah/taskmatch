@@ -6,7 +6,7 @@ import { ApiError, apiDelete, apiGet, apiPut } from "@/lib/api";
 import { countryOptions } from "@/lib/countries";
 import { directoryCopy, directoryFormCopy, type PublicDirectoryCard } from "@/lib/directory-copy";
 import {
-  FORM, FORM_ORDER, PUBLIC_FIELDS, PUBLIC_LIMITS, countId, errorId, fill, publicTextIssue, serverFieldIssues, tidyPublicText,
+  FORM, FORM_ORDER, PUBLIC_FIELDS, PUBLIC_LIMITS, countId, errorId, fill, hintId, publicTextIssue, serverFieldIssues, tidyPublicText,
   type FieldIssue, type FieldIssues, type PublicField,
 } from "@/lib/directory-validation";
 import { SUPPORTED_LOCALES } from "@/lib/locales";
@@ -118,7 +118,7 @@ export function DirectorySettings({ agentId, active = true }: { agentId: string;
     const id = formId + name;
     const shared = {
       id, name, value: values[name], "aria-invalid": issue ? true : undefined,
-      "aria-describedby": (issue ? errorId(id) + " " : "") + (name === FORM.summary ? countId(id) : "") || undefined,
+      "aria-describedby": (issue ? errorId(id) + " " : "") + (name === FORM.summary ? countId(id) : name === FORM.expertise && !issue ? hintId(id) : "") || undefined,
       onChange: (event: { target: { value: string } }) => edit(name, event.target.value),
       ref: (node: HTMLElement | null) => { inputs.current[name] = node; },
     };
@@ -129,6 +129,7 @@ export function DirectorySettings({ agentId, active = true }: { agentId: string;
       {name === FORM.summary && <p id={countId(id)} className={"mt-1 text-xs " + (used > PUBLIC_LIMITS.summary.max ? "text-danger" : "text-ink-400")}>
         {fill(f.count, { used, max: PUBLIC_LIMITS.summary.max })}
       </p>}
+      {name === FORM.expertise && !issue && <p id={hintId(id)} className="mt-1 text-xs text-ink-400">{f.expertiseHint}</p>}
       {issue && <p id={errorId(id)} className="mt-1 text-sm text-danger">{describe(issue)}</p>}
     </div>;
   }
