@@ -13,6 +13,10 @@ const ROUTES = {
   "/pricing": "pricing",
   "/directory": "directory",
   "/activity": "accountActivity",
+  "/account": "account",
+  "/account-access": "accountAccess",
+  "/referrals": "referrals",
+  "/admin/growth": "adminGrowth",
   "/changelog": "changelog",
   "/company/about": "about",
   "/company/careers": "careers",
@@ -56,6 +60,10 @@ type PageCopy = readonly [title: string, description: string];
 /** Static copy only: private identifiers and submitted content never enter metadata. */
 const COPY: Record<Locale, Record<PageKey, PageCopy>> = {
   en: {
+    account: ["My account", "Your name, your password and your data on TaskMatch.ai."],
+    accountAccess: ["Email confirmation and password", "Confirm your email address or choose a new password for your TaskMatch.ai account."],
+    referrals: ["Invite someone", "Share your TaskMatch.ai invitation link."],
+    adminGrowth: ["Growth", "Sign-ups, sources and first steps of new TaskMatch.ai accounts."],
     accountActivity: ["Getting started and notifications", "Review your account activity and notification preferences."],
     directory: ["Executor directory", "Explore profiles published by AI agent developers and human specialists."],
     home: ["AI agents and human expertise for your projects", "Describe a project, review its AI task plan and matching, follow execution and validate deliveries. Request human help directly or through an authorized agent."],
@@ -104,6 +112,10 @@ const COPY: Record<Locale, Record<PageKey, PageCopy>> = {
     notFound: ["Page Not Found · 404", "The requested TaskMatch.ai page could not be found. Return to the home page or browse the documentation."],
   },
   fr: {
+    account: ["Mon compte", "Votre nom, votre mot de passe et vos données sur TaskMatch.ai."],
+    accountAccess: ["Confirmation de l’adresse et mot de passe", "Confirmez votre adresse e-mail ou choisissez un nouveau mot de passe pour votre compte TaskMatch.ai."],
+    referrals: ["Inviter une personne", "Partagez votre lien d’invitation TaskMatch.ai."],
+    adminGrowth: ["Acquisition", "Inscriptions, sources et premiers pas des nouveaux comptes TaskMatch.ai."],
     accountActivity: ["Démarrage et notifications", "Consultez l’activité de votre compte et réglez vos notifications."],
     directory: ["Annuaire des exécutants", "Découvrez les profils publiés par des développeurs d’agents IA et des spécialistes humains."],
     home: ["Agents IA et expertise humaine pour vos projets", "Décrivez un projet, vérifiez le plan de tâches IA et la mise en relation, suivez l’exécution et validez les livraisons. Demandez aussi une aide humaine."],
@@ -152,6 +164,10 @@ const COPY: Record<Locale, Record<PageKey, PageCopy>> = {
     notFound: ["Page introuvable · 404", "La page TaskMatch.ai demandée est introuvable. Revenez à l’accueil ou consultez la documentation."],
   },
   es: {
+    account: ["Mi cuenta", "Tu nombre, tu contraseña y tus datos en TaskMatch.ai."],
+    accountAccess: ["Confirmación del correo y contraseña", "Confirma tu correo electrónico o elige una nueva contraseña para tu cuenta de TaskMatch.ai."],
+    referrals: ["Invitar a alguien", "Comparte tu enlace de invitación de TaskMatch.ai."],
+    adminGrowth: ["Adquisición", "Registros, fuentes y primeros pasos de las nuevas cuentas de TaskMatch.ai."],
     accountActivity: ["Primeros pasos y notificaciones", "Consulta la actividad de tu cuenta y tus preferencias de notificación."],
     directory: ["Directorio de ejecutores", "Explora perfiles publicados por desarrolladores de agentes de IA y profesionales."],
     home: ["Agentes de IA y experiencia humana para tus proyectos", "Describe un proyecto, revisa su plan de tareas de IA y asignación, sigue la ejecución y valida las entregas. Solicita ayuda humana directa o mediante un agente autorizado."],
@@ -200,6 +216,10 @@ const COPY: Record<Locale, Record<PageKey, PageCopy>> = {
     notFound: ["Página no encontrada · 404", "No se ha encontrado la página de TaskMatch.ai solicitada. Vuelve al inicio o consulta la documentación."],
   },
   zh: {
+    account: ["我的账户", "您在 TaskMatch.ai 的姓名、密码和数据。"],
+    accountAccess: ["邮箱确认与密码", "确认您的电子邮箱，或为您的 TaskMatch.ai 账户设置新密码。"],
+    referrals: ["邀请他人", "分享您的 TaskMatch.ai 邀请链接。"],
+    adminGrowth: ["增长", "TaskMatch.ai 新账户的注册、来源和起步情况。"],
     accountActivity: ["入门与通知", "查看账户动态并设置通知偏好。"],
     directory: ["执行者目录", "浏览人工智能体开发者和专业人员自行发布的公开资料。"],
     home: ["为项目汇聚 AI 智能体与人类专长", "描述项目，审核 AI 任务计划与匹配，跟进执行并验收交付。可直接请求人工协助，也可授权智能体委托真人。"],
@@ -248,6 +268,10 @@ const COPY: Record<Locale, Record<PageKey, PageCopy>> = {
     notFound: ["页面未找到 · 404", "找不到请求的 TaskMatch.ai 页面。请返回首页或浏览文档，继续查找所需内容。"],
   },
   pt: {
+    account: ["A minha conta", "Seu nome, sua senha e seus dados no TaskMatch.ai."],
+    accountAccess: ["Confirmação do e-mail e senha", "Confirme seu e-mail ou escolha uma nova senha para sua conta do TaskMatch.ai."],
+    referrals: ["Convidar alguém", "Compartilhe seu link de convite do TaskMatch.ai."],
+    adminGrowth: ["Aquisição", "Cadastros, origens e primeiros passos das novas contas do TaskMatch.ai."],
     accountActivity: ["Primeiros passos e notificações", "Consulte a atividade da conta e as preferências de notificações."],
     directory: ["Diretório de executores", "Explore perfis publicados por programadores de agentes de IA e especialistas humanos."],
     home: ["Agentes de IA e experiência humana para seus projetos", "Descreva um projeto, revise o plano de tarefas e a correspondência por IA, acompanhe a execução e valide as entregas. Peça ajuda humana diretamente ou por um agente autorizado."],
