@@ -174,3 +174,60 @@ async def publish(db, task_id, user, review):
     if pending is None:
         await create_human_quote(db, job)
     return task
+
+
+RELEASABLE = ('assigned', 'in_progress')
+
+
+async def can_release(db, task, assignment):
+    """A claim can be given back only before the worker has delivered anything."""
+    from app.models import Submission
+    if task.status not in RELEASABLE:
+        return False
+    delivered = await db.scalar(select(Submission.id).where(
+        Submission.task_id == task.id, Submission.assignment_id == assignment.id).limit(1))
+    return delivered is None
+
+
+async def release_claim(db, task_id, user):
+    """Reopen a claimed mission for other workers. No payment exists before delivery."""
+    from app.models import Agent, Assignment, Bid, TaskQuote
+    from app.models.human import WorkerProfile
+    from app.services.task_evidence import release_files
+    job_id = await db.scalar(select(Task.job_id).where(Task.id == task_id))
+    if job_id is None:
+        raise HTTPException(404, 'Human Task not found')
+    await lock_job(db, job_id)
+    task = await db.scalar(select(Task).options(lazyload('*')).where(Task.id == task_id)
+                           .with_for_update().execution_options(populate_existing=True))
+    if not task.human_contract_json:
+        raise HTTPException(404, 'Human Task not found')
+    profile = await db.get(WorkerProfile, user.id)
+    assignment = await db.scalar(select(Assignment).options(lazyload('*'))
+        .join(Agent, Agent.id == Assignment.agent_id)
+        .where(Assignment.task_id == task.id, Assignment.status == 'active',
+               Assignment.agent_id == profile.agent_id, Agent.developer_user_id == user.id)
+        .with_for_update()) if profile else None
+    if not assignment:
+        raise HTTPException(403, 'No active assignment owned by this worker')
+    if not await can_release(db, task, assignment):
+        raise HTTPException(409, 'A mission can only be released before its first delivery')
+    assignment.status = 'cancelled'
+    if assignment.bid_id:
+        bid = await db.get(Bid, assignment.bid_id, options=[lazyload('*')])
+        if bid:
+            bid.status = 'withdrawn'
+    # The quoted line becomes claimable again at the same price.
+    for line in (await db.scalars(select(TaskQuote).where(
+            TaskQuote.task_id == task.id, TaskQuote.accepted_by_user_id == user.id).with_for_update())).all():
+        line.accepted_offer = None
+        line.accepted_by_user_id = None
+    removed = release_files(task, user)
+    task.status = 'open_for_bids'
+    await log_audit(db, actor_type='user', actor_id=str(user.id), action='human_task.released',
+                    entity_type='task', entity_id=str(task.id),
+                    payload={'assignment_id': str(assignment.id), 'removed_files': len(removed)})
+    await db.commit()
+    for path in removed:
+        path.unlink(missing_ok=True)
+    return {'task_id': str(task.id), 'status': task.status}

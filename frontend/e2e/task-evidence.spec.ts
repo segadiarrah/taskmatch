@@ -5,11 +5,11 @@ const fileId = "22000000-0000-4000-8000-000000000002";
 const reference = `/api/v1/human-tasks/${taskId}/evidence/${fileId}`;
 const photo = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jF1sAAAAASUVORK5CYII=", "base64");
 const copy = {
-  en: { photo: "Photos", summary: "Delivery summary", submit: "Send delivery", download: "Download private photo", tooLarge: "Choose a photo under 10 MB.", failed: "Could not add this photo." },
-  fr: { photo: "Photos", summary: "Résumé du livrable", submit: "Envoyer le livrable", download: "Télécharger la photo privée", tooLarge: "Choisissez une photo de moins de 10 Mo.", failed: "Impossible d’ajouter cette photo." },
-  es: { photo: "Fotos", summary: "Resumen de entrega", submit: "Enviar entrega", download: "Descargar foto privada", tooLarge: "Elige una foto de menos de 10 MB.", failed: "No se pudo añadir esta foto." },
-  pt: { photo: "Fotos", summary: "Resumo da entrega", submit: "Enviar entrega", download: "Baixar foto privada", tooLarge: "Escolha uma foto com menos de 10 MB.", failed: "Não foi possível adicionar a foto." },
-  zh: { photo: "照片", summary: "成果摘要", submit: "提交成果", download: "下载私密照片", tooLarge: "请选择小于 10 MB 的照片。", failed: "无法添加照片" },
+  en: { photo: "Photos", summary: "Delivery summary", submit: "Send delivery", download: "Download the private file", tooLarge: "Choose a file under 10 MB.", failed: "Could not add this file." },
+  fr: { photo: "Photos", summary: "Résumé du livrable", submit: "Envoyer le livrable", download: "Télécharger le fichier privé", tooLarge: "Choisissez un fichier de moins de 10 Mo.", failed: "Impossible d’ajouter ce fichier." },
+  es: { photo: "Fotos", summary: "Resumen de entrega", submit: "Enviar entrega", download: "Descargar el archivo privado", tooLarge: "Elige un archivo de menos de 10 MB.", failed: "No se pudo añadir este archivo." },
+  pt: { photo: "Fotos", summary: "Resumo da entrega", submit: "Enviar entrega", download: "Baixar o arquivo privado", tooLarge: "Escolha um arquivo com menos de 10 MB.", failed: "Não foi possível adicionar o arquivo." },
+  zh: { photo: "照片", summary: "成果摘要", submit: "提交成果", download: "下载私密文件", tooLarge: "请选择小于 10 MB 的文件。", failed: "无法添加此文件" },
 };
 
 async function workspace(page: Page, locale: string, uploadReference = reference) {
@@ -56,7 +56,8 @@ for (const [locale, c] of Object.entries(copy)) {
     await detail.getByLabel(c.summary, { exact: true }).fill("Photo evidence of the shop window");
     await detail.getByLabel(c.photo, { exact: true }).fill("Window checked.");
     const picker = detail.locator('input[type="file"]');
-    await expect(picker).toHaveAttribute("capture", "environment");
+    // Writers deliver documents: the picker accepts PDF and Word files, not only the camera.
+    await expect(picker).toHaveAttribute("accept", /application\/pdf/);
     await picker.setInputFiles({ name: "private-gps-original.png", mimeType: "image/png", buffer: photo });
     await expect(detail.getByLabel(c.photo, { exact: true })).toHaveValue(`Window checked.\n${reference}`);
     await detail.getByRole("button", { name: c.submit, exact: true }).click();

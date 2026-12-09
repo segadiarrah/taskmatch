@@ -744,3 +744,296 @@ export const requirementCopy: Record<Locale, Record<string, string>> = {
     non_sensitive_documents: "Documentos sem informações sensíveis",
   },
 };
+
+/** What a worker reads while their profile, claims and payouts move forward. */
+const workerEn = {
+  reviewPending:
+    "A member of the TaskMatch team checks every profile by hand: your details and the skills you ticked. It usually takes a few working days. You have nothing to do in the meantime: this page shows the result as soon as the check is done.",
+  reviewVerified: "Your profile is verified.",
+  verifiedSkills: "Verified skills:",
+  reviewRejected:
+    "Our team needs more information before verifying your profile. Make the changes described below, then save your profile: it goes back for verification automatically.",
+  reviewerNote: "Message from our team",
+  newSkillPending:
+    "Skills you added after the verification are checked by our team before you can take missions that need them.",
+  stillMissing: "Before you can accept a paid mission:",
+  savedPending: "Your profile is waiting for verification by our team.",
+  countryChange: "Changing the country sends your profile back for verification.",
+  chooseLanguage: "Choose at least one language.",
+  timezoneHint: "Used to show deadlines at your local time.",
+  payoutsIntro:
+    "To be paid, you also need a payout account. Setting it up takes you to the secure page of our payment provider.",
+  payoutsLater: "Nothing is wrong on your side: payouts open later, for every worker at once.",
+  dismiss: "Close",
+  // Each reason a claim or a profile is not ready, with what to do about it.
+  worker_profile_required: "Save your worker profile first.",
+  executor_unavailable: "Your worker profile is inactive. Contact support to reactivate it.",
+  consent_required: "Tick the consent box in your profile, then save it.",
+  identity_verification_required:
+    "Your profile has not been verified yet. Our team checks it by hand; you can accept missions once it shows “Verified”.",
+  unavailable: "Your profile says you are not available. Tick the availability box, then save your profile.",
+  language_mismatch:
+    "This mission is in a language that is not in your profile. Add it to your languages if you work in it.",
+  skills_mismatch: "This mission needs a skill you have not ticked in your profile.",
+  attested_skills_required:
+    "This mission needs a skill our team has not verified for you yet. It is checked when your profile is reviewed.",
+  service_area_mismatch: "This on-site mission is outside the country or service area of your profile.",
+  payment_onboarding_required:
+    "Set up your payout account under “Verification and payments”. If payout setup is not open yet, nothing is wrong on your side: missions can be accepted once it opens.",
+  claimRefused: "You cannot accept this mission yet:",
+  language: "Language",
+  deliver: "To deliver",
+  workerPay: "Your pay",
+  clientComment: "Client’s comment",
+  cancelledAfterRework:
+    "The client refused this delivery after several requests for changes, so the mission is closed. It can no longer be delivered.",
+  lastRework:
+    "This is the last possible request for changes: sending it closes the mission instead of returning it to the worker.",
+  closeMission: "Refuse the delivery and close the mission",
+  withdraw: "Give up this mission",
+  withdrawNote:
+    "You can give the mission back as long as you have not delivered anything. It becomes available to other workers again and the files you added are deleted.",
+  withdrawConfirm: "Confirm: give up this mission",
+  withdrawn: "You gave the mission back. It is available to other workers again.",
+  verifyNeedsSkill: "Tick at least one verified skill to verify this profile.",
+  notesVisible:
+    "When you request changes, the worker reads this note on their profile. Say exactly what to add or correct.",
+  deadlineHint:
+    "Leave at least 24 hours: our team checks every mission before it can be paid and published.",
+  submissionApproved: "Approved",
+  submissionRefused: "Refused, mission closed",
+  paymentPending: "Awaiting the client’s acceptance",
+  paymentPreparing: "Payout being prepared",
+  paymentDelayed: "Payout delayed",
+};
+type WorkerCopy = { [K in keyof typeof workerEn]: string };
+const workerFr: WorkerCopy = {
+  reviewPending:
+    "Une personne de l’équipe TaskMatch vérifie chaque profil à la main : vos informations et les compétences que vous avez cochées. Comptez en général quelques jours ouvrés. Vous n’avez rien à faire en attendant : cette page affiche le résultat dès que la vérification est terminée.",
+  reviewVerified: "Votre profil est vérifié.",
+  verifiedSkills: "Compétences vérifiées :",
+  reviewRejected:
+    "Notre équipe a besoin de précisions avant de vérifier votre profil. Faites les modifications décrites ci-dessous, puis enregistrez votre profil : il repart automatiquement en vérification.",
+  reviewerNote: "Message de notre équipe",
+  newSkillPending:
+    "Les compétences ajoutées après la vérification sont contrôlées par notre équipe avant que vous puissiez accepter les missions qui les demandent.",
+  stillMissing: "Avant de pouvoir accepter une mission rémunérée :",
+  savedPending: "Votre profil attend la vérification de notre équipe.",
+  countryChange: "Changer de pays renvoie votre profil en vérification.",
+  chooseLanguage: "Choisissez au moins une langue.",
+  timezoneHint: "Sert à afficher les échéances à votre heure locale.",
+  payoutsIntro:
+    "Pour être payé, il vous faut aussi un compte de versement. Sa configuration se fait sur la page sécurisée de notre prestataire de paiement.",
+  payoutsLater:
+    "Rien n’est en cause de votre côté : les versements ouvriront plus tard, pour tous les intervenants en même temps.",
+  dismiss: "Fermer",
+  worker_profile_required: "Enregistrez d’abord votre profil d’intervenant.",
+  executor_unavailable: "Votre profil d’intervenant est désactivé. Contactez l’assistance pour le réactiver.",
+  consent_required: "Cochez la case de consentement dans votre profil, puis enregistrez-le.",
+  identity_verification_required:
+    "Votre profil n’est pas encore vérifié. Notre équipe le vérifie à la main ; vous pourrez accepter des missions dès qu’il affichera « Vérifié ».",
+  unavailable: "Votre profil indique que vous n’êtes pas disponible. Cochez la case de disponibilité, puis enregistrez votre profil.",
+  language_mismatch:
+    "Cette mission est dans une langue absente de votre profil. Ajoutez-la à vos langues si vous travaillez dans cette langue.",
+  skills_mismatch: "Cette mission demande une compétence que vous n’avez pas cochée dans votre profil.",
+  attested_skills_required:
+    "Cette mission demande une compétence que notre équipe n’a pas encore vérifiée pour vous. Elle est contrôlée lors de la vérification de votre profil.",
+  service_area_mismatch: "Cette mission sur place est hors du pays ou de la zone d’intervention de votre profil.",
+  payment_onboarding_required:
+    "Configurez votre compte de versement dans « Vérification et paiements ». Si cette configuration n’est pas encore ouverte, rien n’est en cause de votre côté : vous pourrez accepter des missions dès son ouverture.",
+  claimRefused: "Vous ne pouvez pas encore accepter cette mission :",
+  language: "Langue",
+  deliver: "À livrer",
+  workerPay: "Votre rémunération",
+  clientComment: "Commentaire du client",
+  cancelledAfterRework:
+    "Le client a refusé cette livraison après plusieurs demandes de modifications : la mission est close et ne peut plus être livrée.",
+  lastRework:
+    "C’est la dernière demande de modifications possible : l’envoyer clôt la mission au lieu de la renvoyer à l’intervenant.",
+  closeMission: "Refuser la livraison et clore la mission",
+  withdraw: "Renoncer à cette mission",
+  withdrawNote:
+    "Vous pouvez rendre la mission tant que vous n’avez rien livré. Elle redevient disponible pour les autres intervenants et les fichiers que vous avez ajoutés sont supprimés.",
+  withdrawConfirm: "Confirmer : renoncer à cette mission",
+  withdrawn: "Vous avez rendu la mission. Elle est de nouveau proposée aux autres intervenants.",
+  verifyNeedsSkill: "Cochez au moins une compétence vérifiée pour valider ce profil.",
+  notesVisible:
+    "Si vous demandez des compléments, l’intervenant lit cette note sur son profil. Indiquez précisément quoi ajouter ou corriger.",
+  deadlineHint:
+    "Prévoyez au moins 24 heures : notre équipe vérifie chaque mission avant qu’elle puisse être payée et publiée.",
+  submissionApproved: "Approuvée",
+  submissionRefused: "Refusée, mission close",
+  paymentPending: "En attente de l’acceptation du client",
+  paymentPreparing: "Versement en préparation",
+  paymentDelayed: "Versement retardé",
+};
+const workerEs: WorkerCopy = {
+  reviewPending:
+    "Una persona del equipo de TaskMatch revisa cada perfil a mano: tus datos y las competencias que marcaste. Suele tardar unos días laborables. No tienes que hacer nada mientras tanto: esta página muestra el resultado en cuanto termina la revisión.",
+  reviewVerified: "Tu perfil está verificado.",
+  verifiedSkills: "Competencias verificadas:",
+  reviewRejected:
+    "Nuestro equipo necesita más información antes de verificar tu perfil. Haz los cambios que se indican abajo y guarda tu perfil: vuelve a revisión automáticamente.",
+  reviewerNote: "Mensaje de nuestro equipo",
+  newSkillPending:
+    "Las competencias añadidas después de la verificación las revisa nuestro equipo antes de que puedas aceptar misiones que las requieran.",
+  stillMissing: "Antes de poder aceptar una misión remunerada:",
+  savedPending: "Tu perfil está pendiente de la verificación de nuestro equipo.",
+  countryChange: "Cambiar de país devuelve tu perfil a verificación.",
+  chooseLanguage: "Elige al menos un idioma.",
+  timezoneHint: "Sirve para mostrar los plazos en tu hora local.",
+  payoutsIntro:
+    "Para cobrar, también necesitas una cuenta de cobro. Se configura en la página segura de nuestro proveedor de pagos.",
+  payoutsLater: "No hay ningún problema por tu parte: los cobros se abrirán más adelante, para todos a la vez.",
+  dismiss: "Cerrar",
+  worker_profile_required: "Guarda primero tu perfil profesional.",
+  executor_unavailable: "Tu perfil profesional está desactivado. Contacta con soporte para reactivarlo.",
+  consent_required: "Marca la casilla de consentimiento en tu perfil y guárdalo.",
+  identity_verification_required:
+    "Tu perfil aún no está verificado. Nuestro equipo lo revisa a mano; podrás aceptar misiones cuando muestre «Verificado».",
+  unavailable: "Tu perfil indica que no estás disponible. Marca la casilla de disponibilidad y guarda tu perfil.",
+  language_mismatch:
+    "Esta misión está en un idioma que no figura en tu perfil. Añádelo a tus idiomas si trabajas en él.",
+  skills_mismatch: "Esta misión requiere una competencia que no has marcado en tu perfil.",
+  attested_skills_required:
+    "Esta misión requiere una competencia que nuestro equipo aún no ha verificado para ti. Se revisa durante la verificación de tu perfil.",
+  service_area_mismatch: "Esta misión presencial está fuera del país o de la zona de servicio de tu perfil.",
+  payment_onboarding_required:
+    "Configura tu cuenta de cobro en «Verificación y pagos». Si la configuración aún no está abierta, no hay ningún problema por tu parte: podrás aceptar misiones en cuanto se abra.",
+  claimRefused: "Aún no puedes aceptar esta misión:",
+  language: "Idioma",
+  deliver: "A entregar",
+  workerPay: "Tu remuneración",
+  clientComment: "Comentario del cliente",
+  cancelledAfterRework:
+    "El cliente rechazó esta entrega después de varias solicitudes de cambios: la misión está cerrada y ya no se puede entregar.",
+  lastRework:
+    "Es la última solicitud de cambios posible: al enviarla se cierra la misión en lugar de devolverla a la persona que la realiza.",
+  closeMission: "Rechazar la entrega y cerrar la misión",
+  withdraw: "Renunciar a esta misión",
+  withdrawNote:
+    "Puedes devolver la misión mientras no hayas entregado nada. Vuelve a estar disponible para otras personas y se eliminan los archivos que añadiste.",
+  withdrawConfirm: "Confirmar: renunciar a esta misión",
+  withdrawn: "Has devuelto la misión. Vuelve a estar disponible para otras personas.",
+  verifyNeedsSkill: "Marca al menos una competencia verificada para verificar este perfil.",
+  notesVisible:
+    "Si solicitas cambios, la persona lee esta nota en su perfil. Indica exactamente qué debe añadir o corregir.",
+  deadlineHint:
+    "Deja al menos 24 horas: nuestro equipo revisa cada misión antes de que pueda pagarse y publicarse.",
+  submissionApproved: "Aprobada",
+  submissionRefused: "Rechazada, misión cerrada",
+  paymentPending: "Pendiente de la aceptación del cliente",
+  paymentPreparing: "Cobro en preparación",
+  paymentDelayed: "Cobro retrasado",
+};
+const workerPt: WorkerCopy = {
+  reviewPending:
+    "Uma pessoa da equipa TaskMatch verifica cada perfil manualmente: os seus dados e as competências que marcou. Costuma levar alguns dias úteis. Não precisa de fazer nada entretanto: esta página mostra o resultado assim que a verificação terminar.",
+  reviewVerified: "O seu perfil está verificado.",
+  verifiedSkills: "Competências verificadas:",
+  reviewRejected:
+    "A nossa equipa precisa de mais informações antes de verificar o seu perfil. Faça as alterações indicadas abaixo e guarde o perfil: ele volta automaticamente para verificação.",
+  reviewerNote: "Mensagem da nossa equipa",
+  newSkillPending:
+    "As competências adicionadas depois da verificação são analisadas pela nossa equipa antes de poder aceitar missões que as exijam.",
+  stillMissing: "Antes de poder aceitar uma missão remunerada:",
+  savedPending: "O seu perfil aguarda a verificação da nossa equipa.",
+  countryChange: "Mudar de país envia o seu perfil novamente para verificação.",
+  chooseLanguage: "Escolha pelo menos um idioma.",
+  timezoneHint: "Serve para mostrar os prazos na sua hora local.",
+  payoutsIntro:
+    "Para receber, precisa também de uma conta de recebimento. A configuração é feita na página segura do nosso prestador de pagamentos.",
+  payoutsLater: "Não há nenhum problema do seu lado: os recebimentos abrem mais tarde, para todos ao mesmo tempo.",
+  dismiss: "Fechar",
+  worker_profile_required: "Guarde primeiro o seu perfil profissional.",
+  executor_unavailable: "O seu perfil profissional está desativado. Contacte o suporte para o reativar.",
+  consent_required: "Marque a caixa de consentimento no seu perfil e guarde-o.",
+  identity_verification_required:
+    "O seu perfil ainda não está verificado. A nossa equipa verifica-o manualmente; poderá aceitar missões quando mostrar «Verificado».",
+  unavailable: "O seu perfil indica que não está disponível. Marque a caixa de disponibilidade e guarde o perfil.",
+  language_mismatch:
+    "Esta missão está num idioma que não consta do seu perfil. Adicione-o aos seus idiomas se trabalhar nele.",
+  skills_mismatch: "Esta missão exige uma competência que não marcou no seu perfil.",
+  attested_skills_required:
+    "Esta missão exige uma competência que a nossa equipa ainda não verificou para si. É analisada durante a verificação do seu perfil.",
+  service_area_mismatch: "Esta missão presencial está fora do país ou da zona de atuação do seu perfil.",
+  payment_onboarding_required:
+    "Configure a sua conta de recebimento em «Verificação e pagamentos». Se a configuração ainda não estiver aberta, não há nenhum problema do seu lado: poderá aceitar missões assim que abrir.",
+  claimRefused: "Ainda não pode aceitar esta missão:",
+  language: "Idioma",
+  deliver: "A entregar",
+  workerPay: "A sua remuneração",
+  clientComment: "Comentário do cliente",
+  cancelledAfterRework:
+    "O cliente recusou esta entrega depois de vários pedidos de alterações: a missão está encerrada e já não pode ser entregue.",
+  lastRework:
+    "Este é o último pedido de alterações possível: enviá-lo encerra a missão em vez de a devolver ao profissional.",
+  closeMission: "Recusar a entrega e encerrar a missão",
+  withdraw: "Desistir desta missão",
+  withdrawNote:
+    "Pode devolver a missão enquanto não tiver entregado nada. Ela volta a ficar disponível para outros profissionais e os ficheiros que adicionou são eliminados.",
+  withdrawConfirm: "Confirmar: desistir desta missão",
+  withdrawn: "Devolveu a missão. Ela está novamente disponível para outros profissionais.",
+  verifyNeedsSkill: "Marque pelo menos uma competência verificada para verificar este perfil.",
+  notesVisible:
+    "Se pedir complementos, o profissional lê esta nota no seu perfil. Indique exatamente o que acrescentar ou corrigir.",
+  deadlineHint:
+    "Deixe pelo menos 24 horas: a nossa equipa verifica cada missão antes de poder ser paga e publicada.",
+  submissionApproved: "Aprovada",
+  submissionRefused: "Recusada, missão encerrada",
+  paymentPending: "A aguardar a aceitação do cliente",
+  paymentPreparing: "Recebimento em preparação",
+  paymentDelayed: "Recebimento atrasado",
+};
+const workerZh: WorkerCopy = {
+  reviewPending:
+    "TaskMatch 团队会人工审核每份资料，包括您的信息和您勾选的技能，通常需要几个工作日。在此期间您无需任何操作，审核完成后结果会立即显示在此页面。",
+  reviewVerified: "您的资料已通过验证。",
+  verifiedSkills: "已验证的技能：",
+  reviewRejected:
+    "验证您的资料前，我们的团队需要更多信息。请按下方说明修改并保存资料，资料会自动重新进入审核。",
+  reviewerNote: "团队留言",
+  newSkillPending: "验证后新增的技能需由我们的团队审核，之后您才能接受需要这些技能的任务。",
+  stillMissing: "接受有偿任务前，还需要：",
+  savedPending: "您的资料正在等待我们团队的验证。",
+  countryChange: "更改国家或地区后，您的资料需要重新验证。",
+  chooseLanguage: "请至少选择一种语言。",
+  timezoneHint: "用于按您的当地时间显示截止时间。",
+  payoutsIntro: "要收到报酬，您还需要一个收款账户。设置将在我们支付服务商的安全页面上完成。",
+  payoutsLater: "这不是您这边的问题：收款功能稍后会为所有工作人员统一开放。",
+  dismiss: "关闭",
+  worker_profile_required: "请先保存您的工作人员资料。",
+  executor_unavailable: "您的工作人员资料已停用。请联系支持团队重新启用。",
+  consent_required: "请在资料中勾选同意选项，然后保存。",
+  identity_verification_required: "您的资料尚未通过验证。我们的团队会人工审核；资料显示“已验证”后即可接受任务。",
+  unavailable: "您的资料显示您当前不可接单。请勾选可接单选项，然后保存资料。",
+  language_mismatch: "此任务使用的语言不在您的资料中。如果您使用该语言工作，请将其添加到您的语言中。",
+  skills_mismatch: "此任务需要一项您未在资料中勾选的技能。",
+  attested_skills_required: "此任务需要一项我们团队尚未为您验证的技能。该技能会在审核您的资料时核查。",
+  service_area_mismatch: "此现场任务不在您资料中的国家或服务范围内。",
+  payment_onboarding_required:
+    "请在“验证和付款”中设置收款账户。如果收款设置尚未开放，这不是您这边的问题：开放后即可接受任务。",
+  claimRefused: "您暂时无法接受此任务：",
+  language: "语言",
+  deliver: "需交付",
+  workerPay: "您的报酬",
+  clientComment: "客户意见",
+  cancelledAfterRework: "客户在多次要求修改后拒绝了此次交付，任务已关闭，无法再交付。",
+  lastRework: "这是最后一次可提出的修改要求：发送后任务将关闭，而不会退回给工作人员。",
+  closeMission: "拒绝交付并关闭任务",
+  withdraw: "放弃此任务",
+  withdrawNote: "只要尚未交付任何内容，您就可以退回任务。任务将重新向其他工作人员开放，您添加的文件会被删除。",
+  withdrawConfirm: "确认放弃此任务",
+  withdrawn: "您已退回任务，它已重新向其他工作人员开放。",
+  verifyNeedsSkill: "请至少勾选一项已验证的技能，才能验证此资料。",
+  notesVisible: "如果您要求补充信息，工作人员会在其资料中看到此备注。请写明需要补充或更正的内容。",
+  deadlineHint: "请至少预留 24 小时：每项任务在付款和发布前都会由我们的团队审核。",
+  submissionApproved: "已批准",
+  submissionRefused: "已拒绝，任务已关闭",
+  paymentPending: "等待客户确认",
+  paymentPreparing: "正在准备付款",
+  paymentDelayed: "付款延迟",
+};
+export const workerCopy: Record<Locale, WorkerCopy> = {
+  en: workerEn, fr: workerFr, es: workerEs, zh: workerZh, pt: workerPt,
+};

@@ -132,7 +132,7 @@ test("real paid human journey: signup, independent checks, checkout, claim, priv
 
     const profile = worker.locator("section").filter({ has: worker.getByRole("heading", { name: "Worker profile", exact: true }) });
     await profile.getByRole("combobox", { name: "Country", exact: true }).selectOption("FR");
-    await profile.getByLabel("Time zone", { exact: true }).fill("Europe/Paris");
+    await profile.getByLabel("Time zone", { exact: true }).selectOption("Europe/Paris");
     await profile.getByRole("checkbox", { name: "English", exact: true }).check();
     await profile.getByRole("checkbox", { name: "Translation review", exact: true }).check();
     await profile.getByLabel("Desired hourly rate (EUR)", { exact: true }).fill("20");
@@ -224,7 +224,7 @@ test("real paid human journey: signup, independent checks, checkout, claim, priv
     await workerMission.getByLabel("Delivery summary", { exact: true }).fill("Initial translation review");
     await workerMission.getByLabel("Report", { exact: true }).fill("Initial corrected translation with a synthetic note.");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGMUSbFhwAaYsIoOWgkAkhgAxOh0LCgAAAAASUVORK5CYII=", "base64");
-    await mutation(worker, "POST", `/human-tasks/${task.task_id}/evidence`, () => workerMission.getByLabel("Add a photo", { exact: true }).setInputFiles({ name: "translation-evidence.png", mimeType: "image/png", buffer: png }), 201);
+    await mutation(worker, "POST", `/human-tasks/${task.task_id}/evidence`, () => workerMission.getByLabel("Add a photo or a document", { exact: true }).setInputFiles({ name: "translation-evidence.png", mimeType: "image/png", buffer: png }), 201);
     await expect(workerMission.getByText("Photo added. You can add a note above.", { exact: true })).toBeVisible();
     const submissionResponse = await mutation(worker, "POST", `/human-tasks/${task.task_id}/result`, () => workerMission.getByRole("button", { name: "Send delivery", exact: true }).click(), 201);
     const submission = await submissionResponse.json();
@@ -232,7 +232,7 @@ test("real paid human journey: signup, independent checks, checkout, claim, priv
     console.info("human journey: mission claimed and private photo evidence submitted");
     let requesterReview = await openMission(requester, title, "request");
     const download = requester.waitForEvent("download");
-    await requesterReview.getByRole("button", { name: "Download private photo", exact: true }).click();
+    await requesterReview.getByRole("button", { name: "Download the private file", exact: true }).click();
     expect((await download).suggestedFilename()).toMatch(/^evidence-.*\.png$/);
     await review(requester, requesterReview, "Request changes", "Please explain why the second sentence was corrected.");
     expect((await call(request, "GET", `/human-tasks/${task.task_id}`, workerHeaders)).status).toBe("validation_failed");

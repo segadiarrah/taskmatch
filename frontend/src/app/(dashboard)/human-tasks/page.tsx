@@ -1,7 +1,7 @@
 "use client";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
-import { Handshake, CheckCircle2 } from "lucide-react";
+import { Handshake } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/lib/i18n";
@@ -17,10 +17,12 @@ import {
   WorkerReviews,
 } from "./components/worker-views";
 import {
+  ActionFeedback,
   LoadError,
   MissionList,
   safeError,
   type Category,
+  type Feedback,
   type Worker,
 } from "./components/shared";
 type View = "request" | "work" | "earnings" | "agents" | "review";
@@ -37,7 +39,8 @@ function HumanTasksContent() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  // Outcome of an action whose component does not show it itself.
+  const [outcome, setOutcome] = useState<Feedback>({});
   useEffect(() => {
     const v = searchParams.get("view");
     if (["request", "work", "earnings", "agents", "review"].includes(v || ""))
@@ -64,15 +67,17 @@ function HumanTasksContent() {
     void load();
   }, [load]);
   const changed = () => setRefresh((x) => x + 1);
-  async function act(action: () => Promise<void>) {
+  async function act(action: () => Promise<string | void>, report?: (f: Feedback) => void) {
+    // Outcomes appear next to the button that caused them. The "Refresh" of a
+    // loading error reloads the page data; it never retries an action.
+    const show = report ?? setOutcome;
     setBusy(true);
-    setError("");
-    setNotice("");
+    show({});
     try {
-      await action();
-      setNotice(t("human.saved"));
+      const notice = await action();
+      show({ notice: notice || t("human.saved") });
     } catch (e) {
-      setError(safeError(e, c.error));
+      show({ error: safeError(e, c.error) });
     } finally {
       setBusy(false);
     }
@@ -80,7 +85,7 @@ function HumanTasksContent() {
   function navigate(v: View) {
     setView(v);
     setSelected(null);
-    setNotice("");
+    setOutcome({});
     window.history.replaceState(null, "", `/human-tasks?view=${v}`);
   }
   const views: { id: View; label: string }[] = [
@@ -117,14 +122,7 @@ function HumanTasksContent() {
         ))}
       </nav>
       {error && <LoadError error={error} retry={() => void load()} />}
-      <div role="status" aria-live="polite">
-        {notice && (
-          <p className="flex items-center gap-2 text-sm text-signal-700">
-            <CheckCircle2 size={16} />
-            {notice}
-          </p>
-        )}
-      </div>
+      <ActionFeedback feedback={outcome} onDismiss={() => setOutcome({})} />
       {loading ? (
         <p className="text-sm text-ink-400">{t("human.loading")}</p>
       ) : (

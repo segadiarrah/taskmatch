@@ -98,7 +98,11 @@ async def get_contract(task_id: uuid.UUID, identity=Depends(caller), db=Depends(
     user, delegation = identity
     job = await db.get(Job, task.job_id, options=[lazyload('*')])
     assignment = await db.scalar(select(Assignment).options(lazyload('*')).join(Agent, Agent.id==Assignment.agent_id)
-        .where(Assignment.task_id==task.id, Agent.developer_user_id==user.id).limit(1))
+        .where(Assignment.task_id==task.id, Agent.developer_user_id==user.id)
+        .order_by((Assignment.status == 'active').desc(), Assignment.created_at.desc()).limit(1))
+    requester = job.client_user_id == user.id
+    can_withdraw = (not delegation and assignment is not None and assignment.status == 'active'
+                    and await service.can_release(db, task, assignment))
     can_fund = not delegation and job.client_user_id == user.id and job.status == 'quoted'
     quote_summary = None
     if can_fund:
@@ -109,9 +113,16 @@ async def get_contract(task_id: uuid.UUID, identity=Depends(caller), db=Depends(
                              'subtotal': float(quote.subtotal), 'platform_fee': float(quote.platform_fee),
                              'platform_fee_waived': (quote.breakdown_json or {}).get('platform_fee_waived', 0),
                              'total': float(quote.total)}
-    return {**view(task), 'quote': quote_summary, 'actions': {
+    can_review = not delegation and not assignment and (requester or user.role=='admin')
+    return {**view(task), 'quote': quote_summary,
+            # The contract budget includes the platform fee; the worker is paid the task amount.
+            'worker_amount_minor': int(task.budget*100) if assignment is not None and not requester else None,
+            # The request for changes that reaches this count cancels the mission instead.
+            'rework_requests_left': max(task.max_retries - task.retry_count, 0) if can_review else None,
+            'actions': {
         'can_submit': not delegation and assignment is not None and assignment.status=='active' and task.status in ('assigned','in_progress','validation_failed'),
-        'can_review': not delegation and not assignment and (job.client_user_id==user.id or user.role=='admin'),
+        'can_review': can_review,
+        'can_withdraw': can_withdraw,
         'can_fund': can_fund,
         'can_accept': not delegation and job.client_user_id==user.id and job.status=='client_review',
         'can_edit_plan': not delegation and job.client_user_id==user.id and job.status=='draft',
@@ -157,6 +168,12 @@ async def claim(task_id: uuid.UUID, user=Depends(get_current_active_user), db=De
         raise HTTPException(409, 'Create and verify a worker profile before claiming paid work')
     await require_eligible_executor(db, task, p.agent_id)
     return await accept_offer(task_id, OfferAcceptRequest(price=float(task.budget), agent_id=p.agent_id), user, db)
+
+
+@router.post('/{task_id}/withdraw', dependencies=[Depends(enabled)])
+async def withdraw(task_id: uuid.UUID, user=Depends(get_current_active_user), db=Depends(get_db, scope="function")):
+    """The worker gives an accepted mission back before delivering anything."""
+    return await service.release_claim(db, task_id, user)
 
 
 @router.post('/{task_id}/result', status_code=201, dependencies=[Depends(enabled)])
