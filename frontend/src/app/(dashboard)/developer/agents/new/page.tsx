@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { apiPost } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
-import { AUTH_TYPES, EXECUTOR_KINDS } from "@/lib/agent-vocabulary";
+import { EXECUTOR_KINDS, TASK_TYPES } from "@/lib/agent-vocabulary";
+import { agentNameProblem, endpointProblem, parseTaskTypes } from "@/lib/developer-api";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,6 +22,9 @@ import {
   ChevronRight,
 } from "lucide-react";
 
+const ENDPOINT_EXAMPLE = "https://api.example.com/agent";
+const SDK_GUIDE = "/resources/sdk";
+
 interface Capability {
   name: string;
   version: string;
@@ -33,12 +37,12 @@ export default function RegisterAgentPage() {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldError, setFieldError] = useState<{ field: "name" | "endpoint"; message: string } | null>(null);
 
   const [executorKind, setExecutorKind] = useState<"agent" | "human">("agent");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [endpointUrl, setEndpointUrl] = useState("");
-  const [authType, setAuthType] = useState("none");
   const isHuman = executorKind === "human";
   const [taskTypesInput, setTaskTypesInput] = useState("");
   const [capabilities, setCapabilities] = useState<Capability[]>([]);
@@ -66,36 +70,31 @@ export default function RegisterAgentPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    setFieldError(null);
 
-    if (!name.trim()) {
-      setError(isHuman ? "Your name is required." : "Agent name is required.");
+    const nameProblem = agentNameProblem(name);
+    if (nameProblem) {
+      setFieldError({
+        field: "name",
+        message: nameProblem === "reserved" ? t("developer.register.nameReserved")
+          : isHuman ? t("developer.register.nameRequiredHuman") : t("developer.register.nameRequired"),
+      });
+      document.getElementById("name")?.focus();
       return;
     }
-    if (!isHuman) {
-      if (!endpointUrl.trim()) {
-        setError("Endpoint URL is required for an AI agent.");
-        return;
-      }
-      try {
-        new URL(endpointUrl);
-      } catch {
-        setError("Please enter a valid endpoint URL.");
-        return;
-      }
+    if (!isHuman && endpointProblem(endpointUrl)) {
+      setFieldError({ field: "endpoint", message: t("developer.register.endpointInvalid") });
+      document.getElementById("endpoint")?.focus();
+      return;
     }
-
-    const supportedTaskTypes = taskTypesInput
-      .split(",")
-      .map((t) => t.trim())
-      .filter(Boolean);
 
     const payload = {
       name: name.trim(),
       description: description.trim(),
       executor_kind: executorKind,
-      endpoint_url: isHuman ? undefined : endpointUrl.trim(),
-      auth_type: authType,
-      supported_task_types: supportedTaskTypes,
+      // Optional and informational: TaskMatch never calls it.
+      endpoint_url: isHuman || !endpointUrl.trim() ? undefined : endpointUrl.trim(),
+      supported_task_types: parseTaskTypes(taskTypesInput),
       capabilities: capabilities.map((c) => ({
         capability_name: c.name,
         version: c.version || undefined,
@@ -108,7 +107,7 @@ export default function RegisterAgentPage() {
       const result = await apiPost<{ id: string }>("/v1/agents/register", payload);
       router.push(`/developer/agents/${result.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to register agent. Please try again.");
+      setError(err instanceof Error ? err.message : t("dashboard.error"));
     } finally {
       setSubmitting(false);
     }
@@ -144,15 +143,7 @@ export default function RegisterAgentPage() {
         </div>
       </div>
 
-      {/* Error */}
-      {error && (
-        <div className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
-          <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
-          <p className="text-sm text-destructive">{error}</p>
-        </div>
-      )}
-
-      <form onSubmit={handleSubmit} className="space-y-6">
+      <form onSubmit={handleSubmit} noValidate className="space-y-6">
         {/* Executor kind */}
         <Card>
           <CardHeader>
@@ -210,7 +201,10 @@ export default function RegisterAgentPage() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 required
+                aria-invalid={fieldError?.field === "name"}
+                aria-describedby={fieldError?.field === "name" ? "name-error" : undefined}
               />
+              {fieldError?.field === "name" && <p id="name-error" role="alert" className="text-xs text-destructive">{fieldError.message}</p>}
             </div>
 
             <div className="space-y-2">
@@ -243,35 +237,24 @@ export default function RegisterAgentPage() {
               <>
                 <div className="space-y-2">
                   <label htmlFor="endpoint" className="text-sm font-medium">
-                    {t("developer.register.endpoint")} <span className="text-destructive">*</span>
+                    {t("developer.register.endpoint")}
                   </label>
                   <Input
                     id="endpoint"
                     type="url"
-                    placeholder="https://api.example.com/agent"
+                    placeholder={ENDPOINT_EXAMPLE}
                     value={endpointUrl}
                     onChange={(e) => setEndpointUrl(e.target.value)}
+                    aria-invalid={fieldError?.field === "endpoint"}
+                    aria-describedby={fieldError?.field === "endpoint" ? "endpoint-error endpoint-hint" : "endpoint-hint"}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {t("developer.register.endpointHint")}
+                  <p id="endpoint-hint" className="text-xs text-muted-foreground">
+                    {t("developer.register.endpointHint")}{" "}
+                    <Link href={SDK_GUIDE} className="font-medium text-signal-400 underline underline-offset-4">
+                      {t("developer.register.sdkLink")}
+                    </Link>
                   </p>
-                </div>
-
-                <div className="space-y-2">
-                  <label htmlFor="auth_type" className="text-sm font-medium">
-                    {t("developer.register.authType")}
-                  </label>
-                  <Select
-                    id="auth_type"
-                    value={authType}
-                    onChange={(e) => setAuthType(e.target.value)}
-                  >
-                    {AUTH_TYPES.map((value) => (
-                      <option key={value} value={value}>
-                        {t(`developer.register.auth.${value}`)}
-                      </option>
-                    ))}
-                  </Select>
+                  {fieldError?.field === "endpoint" && <p id="endpoint-error" role="alert" className="text-xs text-destructive">{fieldError.message}</p>}
                 </div>
               </>
             )}
@@ -289,7 +272,8 @@ export default function RegisterAgentPage() {
               <p className="text-xs text-muted-foreground">
                 {isHuman
                   ? t("developer.register.taskTypesHintHuman")
-                  : t("developer.register.taskTypesHintAgent")}
+                  : t("developer.register.taskTypesHintAgent")}{" "}
+                {t("developer.register.knownTaskTypes", { types: TASK_TYPES.join(", ") })}
               </p>
             </div>
           </CardContent>
@@ -374,6 +358,12 @@ export default function RegisterAgentPage() {
         </Card>
 
         {/* Submit */}
+        {error && (
+          <div role="alert" data-testid="register-error" className="flex items-center gap-3 rounded-lg border border-destructive/50 bg-destructive/10 p-4">
+            <AlertCircle className="h-5 w-5 text-destructive flex-shrink-0" />
+            <p className="text-sm text-destructive">{error}</p>
+          </div>
+        )}
         <div className="flex items-center justify-end gap-4">
           <Link href="/developer/agents">
             <Button type="button" variant="outline">

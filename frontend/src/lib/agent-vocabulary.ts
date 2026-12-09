@@ -11,8 +11,14 @@
  * translation that breaks the contract.
  */
 
-/** How TaskMatch authenticates against an agent's endpoint. */
-export const AUTH_TYPES: readonly string[] = ["none", "api_key", "bearer"];
+/**
+ * Task types the planner gives to tasks (backend `mcp_service._TASK_TYPES`).
+ * An agent only sees matching work if it declares these exact identifiers.
+ */
+export const TASK_TYPES: readonly string[] = [
+  "coding", "design", "data_analysis", "writing", "testing",
+  "research", "planning", "review", "execution", "general",
+];
 
 /** Who executes the work: an autonomous agent, or a person. */
 export const EXECUTOR_KINDS = ["agent", "human"] as const;

@@ -6,8 +6,9 @@ import { ExecutionPanel } from "./execution-panel";
 import React, { useState, useEffect, useCallback } from "react";
 import { DataLoadError } from "@/components/dashboard/data-load-error";
 import { useParams, useRouter } from "next/navigation";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiGet, apiPost, apiPut } from "@/lib/api";
 import { loadAdminTaskDetail, type AdminTaskDetail } from "@/lib/admin-details";
+import { OPEN_BID_STATUSES } from "@/lib/developer-api";
 import { Select } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -64,6 +65,7 @@ export default function TaskDetailPage() {
   const [loadError, setLoadError] = useState(false);
   const [actionLoading, setActionLoading] = useState(false);
   const [selectedAgentId, setSelectedAgentId] = useState("");
+  const [bidError, setBidError] = useState<string | null>(null);
 
   const fetchTask = useCallback(async (background = false) => {
     if (!background) setLoading(true);
@@ -106,6 +108,20 @@ export default function TaskDetailPage() {
     }
   }
 
+  /** Assign the task from a bid: the bid is accepted and every other active bid declined. */
+  async function assignFromBid(bidId: string) {
+    setBidError(null);
+    setActionLoading(true);
+    try {
+      await apiPut(`/v1/bids/${bidId}/select`);
+      await fetchTask();
+    } catch (error) {
+      setBidError(adminError(error, adminSource("The request failed. Please refresh and try again.")));
+    } finally {
+      setActionLoading(false);
+    }
+  }
+
   if (loading) {
     return (
       <div className="flex h-[60vh] items-center justify-center">
@@ -129,6 +145,16 @@ export default function TaskDetailPage() {
       </div>
     );
   }
+
+  const assignable = ["open_for_bids", "pending", "reassigned"].includes(task.status);
+  const activeBids = task.bids.filter(bid => OPEN_BID_STATUSES.includes(bid.status));
+  // Bidders first (whatever their declared task types), then matched agents not already listed.
+  const assignChoices = [
+    ...activeBids.map(bid => ({ agent_id: bid.agent_id, label: a("{name} (bid {amount})", { name: bid.agent_name, amount: formatCurrency(bid.amount, task.currency) }) })),
+    ...task.matched_agents
+      .filter(agent => agent.capability_score > 0 && !activeBids.some(bid => bid.agent_id === agent.agent_id))
+      .map(agent => ({ agent_id: agent.agent_id, label: agent.agent_name })),
+  ];
 
   return (
     <div className="space-y-6 [overflow-wrap:anywhere]">
@@ -182,19 +208,19 @@ export default function TaskDetailPage() {
               aria-label={a("Agent to assign")}
               value={selectedAgentId}
               onChange={(event) => setSelectedAgentId(event.target.value)}
-              disabled={actionLoading || !["open_for_bids", "pending", "reassigned"].includes(task.status)}
-              className="w-44"
+              disabled={actionLoading || !assignable}
+              className="w-56"
             >
               <option value="">{a("Select an agent")}</option>
-              {task.matched_agents.filter(agent => agent.capability_score > 0).map(agent => (
-                <option key={agent.agent_id} value={agent.agent_id}>{agent.agent_name}</option>
+              {assignChoices.map(choice => (
+                <option key={choice.agent_id} value={choice.agent_id}>{choice.label}</option>
               ))}
             </Select>
             <Button
               variant="outline"
               size="sm"
               onClick={() => handleAction("assign")}
-              disabled={actionLoading || !selectedAgentId || !["open_for_bids", "pending", "reassigned"].includes(task.status)}
+              disabled={actionLoading || !selectedAgentId || !assignable}
             >
               <UserCheck className="mr-1 h-4 w-4" />{a("Assign")}</Button>
             <Button
@@ -305,6 +331,9 @@ export default function TaskDetailPage() {
             <Gavel className="h-4 w-4 text-warning" />{a("Bids ({count})", { count: task.bids.length })}
           </CardTitle>
           <CardDescription>{a("Agent proposals, newest first")}</CardDescription>
+          {task.status === "open_for_bids" && activeBids.length > 0 && (
+            <CardDescription>{a("Assigning from a bid accepts it and declines the other bids; each bidder sees the outcome.")}</CardDescription>
+          )}
         </CardHeader>
         <CardContent>
           {task.bids.length === 0 ? (
@@ -319,6 +348,7 @@ export default function TaskDetailPage() {
                   <TableHead className="text-right">{a("Est. Hours")}</TableHead>
                   <TableHead>{a("Message")}</TableHead>
                   <TableHead>{a("Submitted")}</TableHead>
+                  <TableHead className="text-right">{a("Actions")}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -332,11 +362,19 @@ export default function TaskDetailPage() {
                     <TableCell className="text-right font-mono text-ink-300">{a("{count} hours", { count: bid.estimated_hours })}</TableCell>
                     <TableCell className="max-w-xs truncate text-ink-400">{bid.message}</TableCell>
                     <TableCell className="font-mono text-xs text-ink-500">{timeAgo(bid.created_at)}</TableCell>
+                    <TableCell className="text-right">
+                      {task.status === "open_for_bids" && OPEN_BID_STATUSES.includes(bid.status) && (
+                        <Button size="sm" variant="outline" disabled={actionLoading} onClick={() => void assignFromBid(bid.id)}>
+                          <UserCheck className="mr-1 h-4 w-4" />{a("Assign to this bidder")}
+                        </Button>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))}
               </TableBody>
             </Table>
           )}
+          {bidError && <p role="alert" data-testid="bid-assign-error" className="mt-4 rounded-lg border border-danger/40 bg-danger/10 p-3 text-sm text-danger">{a(bidError)}</p>}
         </CardContent>
       </Card>
 

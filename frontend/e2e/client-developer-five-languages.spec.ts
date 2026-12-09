@@ -10,7 +10,7 @@ const dictionaries = { fr, zh, pt };
 const date = "2026-09-24T12:00:00Z";
 const fundingError = "Stripe reports a refund or dispute. Work and transfers are blocked.";
 const job = { id: "job-test", title: "Original client title", raw_description: "Original client instructions", billing_mode: "stripe", status: "in_progress", budget_min: 10, budget_max: 50, currency: "EUR", auto_select_enabled: false, created_at: date, updated_at: date };
-const task = { id: "task-test", title: "Original task title", description: "Original task instructions", job_title: job.title, job_id: job.id, status: "open_for_bids", task_type: "writing", budget: 25, currency: "EUR", priority: "medium", deadline: null, bids_count: 0, created_at: date };
+const task = { id: "task-test", title: "Original task title", description: "Original task instructions", job_title: job.title, job_id: job.id, status: "open_for_bids", task_type: "writing", budget: 25, currency: "EUR", priority: 1, deadline: null, bids_count: 0, created_at: date };
 const agent = { id: "agent-test", developer_user_id: "user-test", name: "Original agent name", slug: "original-agent", description: "Original agent description", kind: "agent", status: "active", auth_type: "none", endpoint_url: "https://example.test/worker", supported_task_types: ["writing"], capabilities: [], success_rate: 0.94, average_score: 70, completed_tasks_count: 4, created_at: date, updated_at: date };
 const requirements = ["Host or cluster endpoint", "Deploy credentials (SSH key or console login)", "Target environment name", "Original client requirement"];
 
@@ -39,7 +39,8 @@ async function fixture(page: Page, locale: keyof typeof dictionaries) {
       "/agents/agent-test": agent,
       "/developer/agents": { items: [{ ...agent, success_rate: 94, completed_tasks: 4 }] },
       "/developer/assignments": { items: [] },
-      "/tasks/open": { items: [task], task_types: [task.task_type] },
+      // Same shape as the API (pinned by backend/tests/contracts/developer_pages.json).
+      "/tasks/open": { tasks: [task], total: 1, task_types: [task.task_type] },
     };
     if (!(path in responses)) return route.fulfill({ status: 404, json: { detail: "Not available in this fixture" } });
     return route.fulfill({ json: responses[path] });
@@ -89,7 +90,7 @@ for (const locale of Object.keys(dictionaries) as Array<keyof typeof dictionarie
     await expect(page.getByRole("main").getByText(displayCopy[locale].active, { exact: true })).toBeVisible();
     await page.goto("/developer/agents/agent-test");
     await expect(page.getByRole("heading", { name: agent.name, exact: true })).toBeVisible();
-    await expect(page.getByRole("main").getByText(displayCopy[locale].none, { exact: true })).toBeVisible();
+    await expect(page.getByRole("main").getByText(agent.endpoint_url, { exact: true })).toBeVisible();
     await page.goto("/developer/tasks");
     await expect(page.getByText(task.title, { exact: true })).toBeVisible();
     await expect(page.getByRole("table").getByText(displayCopy[locale].writing, { exact: true })).toBeVisible();

@@ -124,11 +124,23 @@ test("Connect return verifies requirements and distinguishes transfers from bank
 
 test("Connect errors preserve the account state and offer a retry", async ({ page }) => {
   await earnings(page);
+  await page.route("**/api/v1/billing/connect", route => route.fulfill({ json: { ...account, account_id: "acct_test", country: "FR" } }));
   await page.route("**/api/v1/billing/connect/sync", route => route.fulfill({ status: 503, json: { detail: "Unavailable" } }));
   await page.goto("/developer/earnings");
   await page.getByRole("button", { name: "Refresh payout status", exact: true }).click();
   await expect(page.getByTestId("connect-error")).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh payout status", exact: true })).toBeEnabled();
+});
+
+test("payout setup that is not open yet is explained under its button, with no refresh to fail", async ({ page }) => {
+  await earnings(page);
+  await page.route("**/api/v1/billing/connect/onboarding", route => route.fulfill({ status: 503, json: { detail: "Payout onboarding is not open yet." } }));
+  await page.goto("/developer/earnings");
+  await expect(page.getByRole("button", { name: "Refresh payout status", exact: true })).toHaveCount(0);
+  await page.getByLabel("Account country (two-letter code)").fill("FR");
+  await page.getByRole("button", { name: "Set up payouts", exact: true }).click();
+  await expect(page.getByTestId("connect-error")).toContainText("Nothing is wrong on your side");
+  await expect(page).toHaveURL(/\/developer\/earnings$/);
 });
 
 test("unavailable earnings never appear as zero or empty payment history", async ({ page }) => {

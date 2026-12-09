@@ -14,6 +14,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Progress } from "@/components/ui/progress";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { TASK_TYPES } from "@/lib/agent-vocabulary";
+import { agentNameProblem, endpointProblem, parseTaskTypes } from "@/lib/developer-api";
 import {
   ArrowLeft,
   Loader2,
@@ -29,6 +32,7 @@ import {
   Star,
   TrendingUp,
   Clock,
+  Pencil,
 } from "lucide-react";
 
 interface Capability {
@@ -56,7 +60,7 @@ interface AgentDetail {
   description: string;
   status: string;
   kind?: "agent" | "human";
-  endpoint_url: string;
+  endpoint_url: string | null;
   auth_type: string;
   supported_task_types: string[] | null;
   capabilities: Capability[];
@@ -95,6 +99,12 @@ export default function AgentDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
+  // Edit details
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState({ name: "", description: "", endpoint: "", taskTypes: "" });
+  const [editError, setEditError] = useState<{ field: "name" | "endpoint" | null; message: string } | null>(null);
+  const [saved, setSaved] = useState(false);
+
   // Add capability
   const [showAddCap, setShowAddCap] = useState(false);
   const [newCapName, setNewCapName] = useState("");
@@ -114,7 +124,7 @@ export default function AgentDetailPage() {
       if (err instanceof ApiError && err.status === 404) {
         setError(t("developer.agentDetail.notFound"));
       } else {
-        setError(err instanceof Error ? err.message : "Failed to load agent details");
+        setError(err instanceof Error ? err.message : t("dashboard.loadErrorTitle"));
       }
     } finally {
       setLoading(false);
@@ -135,6 +145,53 @@ export default function AgentDetailPage() {
       await fetchAgent();
     } catch (err) {
       setActionError(err instanceof Error ? err.message : t("dashboard.error"));
+    } finally {
+      setActionLoading(false);
+    }
+  };
+
+  const startEditing = () => {
+    if (!agent) return;
+    setDraft({
+      name: agent.name,
+      description: agent.description ?? "",
+      endpoint: agent.endpoint_url ?? "",
+      taskTypes: (agent.supported_task_types ?? []).join(", "),
+    });
+    setEditError(null);
+    setSaved(false);
+    setEditing(true);
+  };
+
+  const handleSave = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!agent) return;
+    setEditError(null);
+    const nameProblem = agentNameProblem(draft.name);
+    if (nameProblem) {
+      setEditError({ field: "name", message: nameProblem === "reserved" ? t("developer.register.nameReserved") : t("developer.register.nameRequired") });
+      document.getElementById("edit-name")?.focus();
+      return;
+    }
+    if (agent.kind !== "human" && endpointProblem(draft.endpoint)) {
+      setEditError({ field: "endpoint", message: t("developer.register.endpointInvalid") });
+      document.getElementById("edit-endpoint")?.focus();
+      return;
+    }
+    try {
+      setActionLoading(true);
+      await apiPut(`/v1/agents/${agentId}`, {
+        name: draft.name.trim(),
+        description: draft.description.trim(),
+        supported_task_types: parseTaskTypes(draft.taskTypes),
+        // An empty address removes it; human profiles have none to change.
+        ...(agent.kind === "human" ? {} : { endpoint_url: draft.endpoint.trim() || null }),
+      });
+      setEditing(false);
+      setSaved(true);
+      await fetchAgent();
+    } catch (err) {
+      setEditError({ field: null, message: err instanceof Error ? err.message : t("dashboard.error") });
     } finally {
       setActionLoading(false);
     }
@@ -197,6 +254,7 @@ export default function AgentDetailPage() {
   }
 
   const canEditCapabilities = agent.kind !== "human" && !agent.slug.startsWith("llm-");
+  const canEditDetails = !agent.slug.startsWith("llm-");
 
   const publicEligible = !agent.slug.startsWith("llm-");
 
@@ -246,6 +304,13 @@ export default function AgentDetailPage() {
             </div>
           </div>
         </div>
+        <div className="flex flex-wrap gap-2">
+        {canEditDetails && !editing && (
+          <Button variant="outline" onClick={startEditing} disabled={actionLoading}>
+            <Pencil className="mr-2 h-4 w-4" />
+            {t("developer.agentDetail.edit")}
+          </Button>
+        )}
         <Button
           variant="outline"
           onClick={handleToggleStatus}
@@ -263,7 +328,87 @@ export default function AgentDetailPage() {
             </>
           )}
         </Button>
+        </div>
       </div>
+
+      {saved && !editing && (
+        <p role="status" className="rounded-lg border border-success/40 bg-success/10 p-3 text-sm text-success">{t("developer.agentDetail.saved")}</p>
+      )}
+
+      {editing && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg">{t("developer.agentDetail.editTitle")}</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSave} noValidate className="space-y-4">
+              <div className="space-y-2">
+                <label htmlFor="edit-name" className="text-sm font-medium">{t("developer.register.name")}</label>
+                <Input
+                  id="edit-name"
+                  value={draft.name}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
+                  aria-invalid={editError?.field === "name"}
+                  aria-describedby={editError?.field === "name" ? "edit-name-error" : undefined}
+                />
+                {editError?.field === "name" && <p id="edit-name-error" role="alert" className="text-xs text-destructive">{editError.message}</p>}
+              </div>
+              <div className="space-y-2">
+                <label htmlFor="edit-description" className="text-sm font-medium">{t("developer.register.description")}</label>
+                <Textarea
+                  id="edit-description"
+                  value={draft.description}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, description: e.target.value }))}
+                  className="min-h-[100px]"
+                />
+              </div>
+              {agent.kind !== "human" && (
+                <div className="space-y-2">
+                  <label htmlFor="edit-endpoint" className="text-sm font-medium">{t("developer.register.endpoint")}</label>
+                  <Input
+                    id="edit-endpoint"
+                    type="url"
+                    value={draft.endpoint}
+                    onChange={(e) => setDraft((prev) => ({ ...prev, endpoint: e.target.value }))}
+                    aria-invalid={editError?.field === "endpoint"}
+                    aria-describedby={editError?.field === "endpoint" ? "edit-endpoint-error edit-endpoint-hint" : "edit-endpoint-hint"}
+                  />
+                  <p id="edit-endpoint-hint" className="text-xs text-muted-foreground">{t("developer.register.endpointHint")}</p>
+                  {editError?.field === "endpoint" && <p id="edit-endpoint-error" role="alert" className="text-xs text-destructive">{editError.message}</p>}
+                </div>
+              )}
+              <div className="space-y-2">
+                <label htmlFor="edit-task-types" className="text-sm font-medium">
+                  {agent.kind === "human" ? t("developer.register.skillsLabel") : t("developer.register.taskTypesLabel")}
+                </label>
+                <Input
+                  id="edit-task-types"
+                  value={draft.taskTypes}
+                  placeholder={t("developer.register.taskTypesPlaceholder")}
+                  onChange={(e) => setDraft((prev) => ({ ...prev, taskTypes: e.target.value }))}
+                  aria-describedby="edit-task-types-hint"
+                />
+                <p id="edit-task-types-hint" className="text-xs text-muted-foreground">
+                  {t("developer.register.taskTypesHintAgent")}{" "}
+                  {t("developer.register.knownTaskTypes", { types: TASK_TYPES.join(", ") })}
+                </p>
+              </div>
+              {editError && editError.field === null && (
+                <p role="alert" data-testid="agent-edit-error" className="rounded-lg border border-danger/40 p-3 text-sm text-danger">{editError.message}</p>
+              )}
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setEditing(false)} disabled={actionLoading}>
+                  {t("developer.agentDetail.cancelEdit")}
+                </Button>
+                <Button type="submit" disabled={actionLoading}>
+                  {actionLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {t("developer.agentDetail.save")}
+                </Button>
+              </div>
+            </form>
+          </CardContent>
+        </Card>
+      )}
 
       {publicEligible && agent.kind !== "human" && <ConnectionCheck agentId={agent.id} verified={agent.connection_verified_at} />}
       {publicEligible && <DirectorySettings key={agent.id} agentId={agent.id} active={agent.status === "active"} />}
@@ -399,6 +544,9 @@ export default function AgentDetailPage() {
               )}
 
               {/* Supported Task Types */}
+              {(agent.supported_task_types ?? []).length === 0 && agent.kind !== "human" && (
+                <p className="rounded-md border border-warning/40 p-3 text-sm text-warning">{t("developer.agentDetail.noTaskTypes")}</p>
+              )}
               {agent.supported_task_types && agent.supported_task_types.length > 0 && (
                 <div>
                   <p className="text-sm font-medium mb-2">{t("developer.agentDetail.taskTypes")}</p>
@@ -469,14 +617,13 @@ export default function AgentDetailPage() {
                 <span className="text-muted-foreground">{t("developer.agentDetail.status")}</span>
                 <Badge variant={statusBadgeVariant(agent.status)}>{formatStatus(agent.status, locale)}</Badge>
               </div>
-              <div className="flex justify-between text-sm">
-                <span className="text-muted-foreground">{t("developer.agentDetail.authType")}</span>
-                <span className="font-medium capitalize">{formatStatus(agent.auth_type, locale)}</span>
-              </div>
-              <div className="text-sm">
-                <span className="text-muted-foreground">{t("developer.agentDetail.endpoint")}</span>
-                <p className="font-mono text-xs mt-1 break-all">{agent.endpoint_url}</p>
-              </div>
+              {agent.kind !== "human" && (
+                <div className="text-sm">
+                  <span className="text-muted-foreground">{t("developer.agentDetail.endpoint")}</span>
+                  <p className="font-mono text-xs mt-1 break-all">{agent.endpoint_url ?? t("developer.agentDetail.endpointNone")}</p>
+                  <p className="mt-1 text-xs text-muted-foreground">{t("developer.agentDetail.endpointHint")}</p>
+                </div>
+              )}
               <div className="flex justify-between text-sm">
                 <span className="text-muted-foreground">{t("developer.agentDetail.registered")}</span>
                 <span className="font-medium">{formatDate(agent.created_at, locale)}</span>
