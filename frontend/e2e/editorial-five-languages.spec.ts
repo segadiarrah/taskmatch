@@ -197,7 +197,7 @@ for (const locale of locales) {
     expect(indexText).toContain(`[${docs.email}]`);
     expect(indexText).toContain(`/resources/documentation?lang=${locale}#getting-started`);
     await page.goto("/resources/sdk");
-    const sdkTitles = { en: "The SDKs are here.", fr: "Les SDK sont là.", es: "Los SDK ya están aquí.", zh: "SDK 已经上线。", pt: "Os SDK chegaram." };
+    const sdkTitles = { en: "Python and JavaScript SDKs.", fr: "SDK Python et JavaScript.", es: "SDK de Python y JavaScript.", zh: "Python 与 JavaScript SDK。", pt: "SDK de Python e JavaScript." };
     await expect(page.getByRole("heading", { level: 1 })).toContainText(sdkTitles[locale]);
     const missing = {
       en: ["Article not found", "Guide not found"],

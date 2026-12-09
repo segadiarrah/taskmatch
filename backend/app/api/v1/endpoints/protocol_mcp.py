@@ -98,13 +98,23 @@ async def mcp(request: Request, identity: Annotated[tuple, Depends(caller)], db:
             return rpc_error(None, -32600, 'Unsupported notification', 400)
         return Response(status_code=202, headers={'Cache-Control': 'no-store'})
     meta = params.get('_meta')
-    try:
-        if (not isinstance(meta, dict) or meta.get('io.modelcontextprotocol/protocolVersion') != version
-                or decode_header(request.headers.get('mcp-method')) != method
-                or (method == 'tools/call' and decode_header(request.headers.get('mcp-name')) != params.get('name'))):
-            raise ValueError('Header mismatch')
-    except (ValueError, UnicodeDecodeError, binascii.Error):
-        return rpc_error(request_id, -32020, 'Header mismatch', 400)
+    # Each mismatch names the exact key to fix, so a client can correct its request.
+    if not isinstance(meta, dict) or 'io.modelcontextprotocol/protocolVersion' not in meta:
+        return rpc_error(request_id, -32020, 'Header mismatch: params._meta must contain '
+                         '"io.modelcontextprotocol/protocolVersion" and "io.modelcontextprotocol/clientCapabilities"', 400)
+    if meta.get('io.modelcontextprotocol/protocolVersion') != version:
+        return rpc_error(request_id, -32020, 'Header mismatch: params._meta "io.modelcontextprotocol/protocolVersion" '
+                         'must equal the MCP-Protocol-Version header', 400)
+    checks = [('mcp-method', method, 'Mcp-Method header must equal the JSON-RPC method')]
+    if method == 'tools/call':
+        checks.append(('mcp-name', params.get('name'), 'Mcp-Name header must equal params.name'))
+    for header, expected, problem in checks:
+        try:
+            matches = decode_header(request.headers.get(header)) == expected
+        except (ValueError, UnicodeDecodeError, binascii.Error):
+            matches = False
+        if not matches:
+            return rpc_error(request_id, -32020, f'Header mismatch: {problem}', 400)
     if not isinstance(meta.get('io.modelcontextprotocol/clientCapabilities'), dict):
         return rpc_error(request_id, -32602, 'clientCapabilities metadata is required', 400)
     if method == 'server/discover':

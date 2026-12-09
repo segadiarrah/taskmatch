@@ -76,6 +76,22 @@ async def test_modern_mcp_validates_metadata_origin_and_unknown_methods(market):
     assert malformed.json()['error']['code'] == -32700
 
 
+async def test_mcp_metadata_mismatch_names_the_key_to_fix(market):
+    headers = {**market.headers['owner'], 'Accept': 'application/json, text/event-stream',
+               'MCP-Protocol-Version': '2026-07-28', 'Mcp-Method': 'tools/list'}
+    # The shape the public documentation used to describe: bare keys in params._meta.
+    bare = await market.http.post('/protocols/mcp', headers=headers, json={
+        'jsonrpc': '2.0', 'id': 1, 'method': 'tools/list',
+        'params': {'_meta': {'protocolVersion': '2026-07-28', 'clientCapabilities': {}}}})
+    assert bare.status_code == 400 and bare.json()['error']['code'] == -32020
+    assert 'io.modelcontextprotocol/protocolVersion' in bare.json()['error']['message']
+    wrong_method = await mcp(market, 'tools/list', headers={'Mcp-Method': 'ping'})
+    assert 'Mcp-Method' in wrong_method.json()['error']['message']
+    wrong_name = await mcp(market, 'tools/call', {'name': 'human_task_get', 'arguments': {}},
+                           headers={'Mcp-Name': 'human_task_result'})
+    assert 'Mcp-Name' in wrong_name.json()['error']['message']
+
+
 async def test_mcp_scoped_tokens_cannot_access_another_delegation_or_setup_payment(market):
     p = await principal(market, role='developer')
     async def delegation():
