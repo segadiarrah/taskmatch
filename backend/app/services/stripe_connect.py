@@ -51,7 +51,9 @@ def _creation_key(user_id: uuid.UUID, reserved_at: datetime) -> str:
     Tying the key to the reservation keeps a retry of the same attempt safe,
     while a new attempt after a refusal is evaluated afresh.
     """
-    return f"taskmatch:connect-account:{settings.STRIPE_MODE}:{user_id}:{int(reserved_at.timestamp())}"
+    # Microseconds, as PostgreSQL stores them: two attempts never share a key.
+    stamp = int(reserved_at.timestamp() * 1_000_000)
+    return f"taskmatch:connect-account:{settings.STRIPE_MODE}:{user_id}:{stamp}"
 
 
 async def _release_refused_reservation(

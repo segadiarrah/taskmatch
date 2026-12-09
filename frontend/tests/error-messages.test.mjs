@@ -36,6 +36,10 @@ test("public profile text accepts real writing and names what it refuses", () =>
   assert.deepEqual(publicTextIssue("summary", "Écrivez-moi : moi@example.org"), { problem: "email" });
   assert.deepEqual(publicTextIssue("summary", "Mon site www.example.org"), { problem: "link" });
   assert.deepEqual(publicTextIssue("summary", "Tél. 06 12 34 56 78"), { problem: "phone" });
+  // Contact details stay refused however they are spaced or broken across lines.
+  for (const text of ["moi @ example . org", "moi\uFF20example.org", "Compte @maplume"]) assert.deepEqual(publicTextIssue("summary", text), { problem: "email" }, text);
+  for (const text of ["06\n12\n34\n56\n78", "06\u00a012\u202f34\u00a056\u00a078", "Tel 0612 2015-2024", "2024-2015", "+223 (20) 22-33.44"]) assert.deepEqual(publicTextIssue("summary", text), { problem: "phone" }, text);
+  for (const text of ["Rédactrice de 2015 à 2024", "Période 2015 - 2024.", "3 ans, 12 clients, 450 textes"]) assert.equal(publicTextIssue("summary", text), null, text);
   assert.deepEqual(publicTextIssue("display_name", "A"), { problem: "tooShort", count: 2 });
   assert.deepEqual(publicTextIssue("expertise", ""), { problem: "required" });
   assert.deepEqual(publicTextIssue("expertise", "x".repeat(161)), { problem: "tooLong", count: 160 });

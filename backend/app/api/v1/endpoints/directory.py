@@ -29,10 +29,12 @@ EXCLUDED_ORIGINS = ("test", "seed", "demo", "admin")
 # through TaskMatch. Each refusal has its own error type so the form can name
 # the field and the reason. frontend/src/lib/directory-validation.ts mirrors
 # these rules; change both together.
-EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+|\S@\S")
+# Any at sign, its full-width and small forms included: an address needs one
+# however it is spaced, and a public card has no other use for it.
+AT_SIGN = re.compile("[@\uff20\ufe6b]")
 LINK = re.compile(r"https?://|www\.", re.I)
-YEAR_RANGE = re.compile(r"\b(?:19|20)\d{2}\s*[-/]\s*(?:19|20)\d{2}\b")
-PHONE = re.compile(r"(?:\d[(). +\-]*){8}")
+DIGIT_RUN = re.compile(r"\d(?:[(). +\-]*\d)*")
+YEAR_RANGE = re.compile(r"((?:19|20)\d{2}) *- *((?:19|20)\d{2})")
 INVISIBLE = {"Cc", "Cf", "Cs", "Co"}
 
 
@@ -54,13 +56,27 @@ def tidy_public_text(value: str, *, multiline: bool) -> str:
     return " ".join(line for line in lines if line)
 
 
+def has_phone_number(value: str) -> bool:
+    """Eight digits written together, whatever separates them.
+
+    Every kind of space, line breaks and typographic spaces included, counts
+    as a separator. The one exception is a run that is exactly a period of
+    years in order, such as "2015-2024".
+    """
+    for run in DIGIT_RUN.findall(re.sub(r"\s", " ", value)):
+        years = YEAR_RANGE.fullmatch(run)
+        if len(re.findall(r"\d", run)) >= 8 and not (years and years[1] <= years[2]):
+            return True
+    return False
+
+
 def public_text_problem(value: str) -> tuple[str, str] | None:
     """Return the (error type, English message) that makes text unfit for a public card."""
-    if EMAIL.search(value):
+    if AT_SIGN.search(value):
         return "public_text_email", "Remove the e-mail address from this public text"
     if LINK.search(value):
         return "public_text_link", "Remove the link from this public text"
-    if PHONE.search(YEAR_RANGE.sub(" ", value)):
+    if has_phone_number(value):
         return "public_text_phone", "Remove the phone number from this public text"
     return None
 

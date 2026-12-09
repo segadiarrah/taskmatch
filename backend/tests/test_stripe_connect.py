@@ -24,6 +24,7 @@ from app.models import Base
 from app.models.audit import AuditLog
 from app.models.billing import BillingOperation, StripeConnectAccount
 from app.models.job import Job
+from app.models.mail import MailOutbox
 from app.models.payment import PaymentRecord
 from app.models.user import User
 from app.services import stripe_connect
@@ -84,6 +85,7 @@ async def connect(monkeypatch):
             state = SimpleNamespace(
                 calls=[],
                 fail_account=False,
+                refuse_account=None,
                 account_metadata=None,
                 redirect=None,
                 active=False,
@@ -107,6 +109,11 @@ async def connect(monkeypatch):
                     if state.fail_account:
                         return httpx.Response(
                             503, json={"error": {"message": "secret provider diagnostics"}}
+                        )
+                    if state.refuse_account:
+                        return httpx.Response(
+                            state.refuse_account[0],
+                            json={"error": {"type": "invalid_request_error", "message": state.refuse_account[1]}},
                         )
                     state.account_created = dict(data)
                 if request.url.path == "/v1/accounts" or (
@@ -517,3 +524,43 @@ async def test_live_key_cannot_be_used_in_test_mode(connect, monkeypatch):
     monkeypatch.setattr(settings, "STRIPE_SECRET_KEY", "sk_live_unit")
     await call(connect, "POST", "/onboarding", json={"country": "FR"}, expected=503)
     assert connect.calls == []
+
+
+async def test_refused_account_creation_frees_the_reservation_and_alerts_the_operator(connect):
+    """The provider's refusal is final: nobody stays locked behind it, and the operator learns why."""
+    connect.refuse_account = (400, "You can only create new accounts if you've signed up for Connect, "
+                                   "which you can do at https://dashboard.stripe.com/connect. Key sk_test_unit")
+    first = await call(connect, "POST", "/onboarding", json={"country": "FR"}, expected=503)
+    assert first == {"detail": "Payout onboarding is not open yet"}
+    again = await call(connect, "POST", "/onboarding", json={"country": "FR"}, expected=503)
+    assert again == first
+    keys = [item[3] for item in connect.calls if item[1] == "/v1/accounts"]
+    # A new attempt is a new request to the provider, not a replay of the stored refusal.
+    assert len(keys) == 2 and keys[0] != keys[1]
+    async with connect.factory() as db:
+        assert await db.get(StripeConnectAccount, connect.users["developer"].id) is None
+        audits = (await db.scalars(select(AuditLog).where(AuditLog.action == "stripe.connect.onboarding_refused"))).all()
+        alerts = (await db.scalars(select(MailOutbox).where(MailOutbox.kind == "alert"))).all()
+    assert len(audits) == 2
+    # One alert a day for the same cause, without the account or the key that hit it.
+    assert len(alerts) == 1
+    text_sent = alerts[0].payload["subject"] + " ".join(alerts[0].payload["lines"])
+    assert "signed up for Connect" in text_sent and "https://dashboard.stripe.com/connect" in text_sent
+    assert "sk_test_unit" not in text_sent and str(connect.users["developer"].id) not in text_sent
+
+    from app.services.mail_worker import build_message
+    mail = build_message("alert", alerts[0].payload, "support@taskmatch.ai", str(alerts[0].id))
+    assert mail["To"] == settings.CONTACT_TO and mail["Subject"].startswith("[TaskMatch] ")
+
+    # Once the platform is allowed to open accounts, the same person simply succeeds.
+    connect.refuse_account = None
+    opened = await call(connect, "POST", "/onboarding", json={"country": "FR"})
+    assert opened["url"].startswith("https://connect.stripe.com/")
+
+
+async def test_account_refused_for_its_own_details_is_reported_as_such(connect):
+    connect.refuse_account = (400, "Country XX is not supported for this account type")
+    refused = await call(connect, "POST", "/onboarding", json={"country": "FR"}, expected=422)
+    assert refused == {"detail": "The payout account request was not accepted"}
+    async with connect.factory() as db:
+        assert await db.get(StripeConnectAccount, connect.users["developer"].id) is None

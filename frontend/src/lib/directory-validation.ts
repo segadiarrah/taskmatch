@@ -15,10 +15,23 @@ export const PUBLIC_LIMITS: Record<PublicField, { min: number; max: number }> = 
 
 // Built with the constructor: the project still type-checks against an ES5 target.
 const INVISIBLE = new RegExp("[\\p{Cc}\\p{Cf}\\p{Cs}\\p{Co}]", "gu");
-const EMAIL = /[^\s@]+@[^\s@]+\.[^\s@]+|\S@\S/;
+const AT_SIGN = /[@\uFF20\uFE6B]/;
 const LINK = /https?:\/\/|www\./i;
-const YEAR_RANGE = /\b(?:19|20)\d{2}\s*[-/]\s*(?:19|20)\d{2}\b/g;
-const PHONE = /(?:\d[(). +\-]*){8}/;
+const DIGIT = new RegExp("\\p{Nd}", "gu");
+const DIGIT_RUN = new RegExp("\\p{Nd}(?:[(). +\\-]*\\p{Nd})*", "gu");
+const YEAR_RANGE = /^((?:19|20)\d{2}) *- *((?:19|20)\d{2})$/;
+
+/**
+ * Eight digits written together, whatever separates them: every kind of
+ * space, line breaks included, counts as a separator. The one exception is a
+ * run that is exactly a period of years in order, such as "2015-2024".
+ */
+function hasPhoneNumber(value: string): boolean {
+  return (value.replace(/\s/g, " ").match(DIGIT_RUN) ?? []).some(run => {
+    const years = YEAR_RANGE.exec(run);
+    return (run.match(DIGIT) ?? []).length >= 8 && !(years && years[1] <= years[2]);
+  });
+}
 
 /** Line breaks stay in the description only; tabs, pasted control characters and repeated spaces go. */
 export function tidyPublicText(field: PublicField, value: string): string {
@@ -32,9 +45,9 @@ export function publicTextIssue(field: PublicField, value: string): FieldIssue |
   if (!value) return { problem: "required" };
   if (value.length < min) return { problem: "tooShort", count: min };
   if (value.length > max) return { problem: "tooLong", count: max };
-  if (EMAIL.test(value)) return { problem: "email" };
+  if (AT_SIGN.test(value)) return { problem: "email" };
   if (LINK.test(value)) return { problem: "link" };
-  if (PHONE.test(value.replace(YEAR_RANGE, " "))) return { problem: "phone" };
+  if (hasPhoneNumber(value)) return { problem: "phone" };
   return null;
 }
 
