@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiGet, apiPost } from "@/lib/api";
 import { CheckoutSession, stripeUrl } from "@/lib/billing";
+import { LIMITS, REQUOTABLE_STATUSES } from "@/lib/job-requirements";
 import { useTranslation } from "@/lib/i18n";
 import { QuoteFeeWaiver } from "@/components/quote-fee-waiver";
 import { cn } from "@/lib/utils";
@@ -16,6 +17,7 @@ import {
   Clock,
   Loader2,
   Receipt,
+  RefreshCw,
   ShieldCheck,
   UserRound,
   Users,
@@ -83,6 +85,8 @@ interface QuoteResponse {
 
 const POLL_MS = 3000;
 const MAX_POLLS = 25;
+/** Pricing can outlast the fast polls; keep checking at this pace instead of stopping. */
+const SLOW_POLL_MS = 15000;
 
 const ROUTE_ICONS = {
   llm: Bot,
@@ -109,12 +113,18 @@ export function QuotePanel({
   billingMode,
   onAccepted,
   onQuote,
+  paymentOpen = false,
+  requoteSignal = 0,
 }: {
   jobId: string;
   billingMode: "stripe" | "legacy_manual";
   /** Lets the parent restart its own polling once execution begins. */
   onAccepted?: () => void;
   onQuote: (quoteId: string | undefined) => void;
+  /** A payment session is open on this quote: declining waits until it is cancelled. */
+  paymentOpen?: boolean;
+  /** Changes when the delivery mode changed: the quote is re-priced for it. */
+  requoteSignal?: number;
 }) {
   const { t, locale } = useTranslation();
   const isLegacy = billingMode === "legacy_manual";
@@ -122,6 +132,8 @@ export function QuotePanel({
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<"accept" | "reject" | "refresh" | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [rejectError, setRejectError] = useState<string | null>(null);
   const [expanded, setExpanded] = useState<string | null>(null);
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
@@ -136,20 +148,20 @@ export function QuotePanel({
       const res = await apiGet<QuoteResponse>(`/v1/jobs/${jobId}/quote`);
       setData(res);
       onQuote(res.quote?.id);
-      setError(null);
+      setLoadFailed(false);
 
       // The quote is produced by a background pricing pass; keep polling until
       // it lands, then stop — there is nothing else to wait for.
-      if (res.pending && pollsRef.current < MAX_POLLS) {
+      if (res.pending) {
         pollsRef.current += 1;
-        timerRef.current = setTimeout(load, POLL_MS);
+        timerRef.current = setTimeout(load, pollsRef.current <= MAX_POLLS ? POLL_MS : SLOW_POLL_MS);
       }
     } catch {
-      setError(t("quote.errorLoad", "Could not load the quote."));
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
-  }, [jobId, t, onQuote]);
+  }, [jobId, onQuote]);
 
   useEffect(() => {
     load();
@@ -158,18 +170,28 @@ export function QuotePanel({
     };
   }, [load]);
 
-  const refreshQuote = async () => {
+  const refreshQuote = useCallback(async () => {
     setBusy("refresh");
+    setError(null);
     try {
       await apiPost(`/v1/jobs/${jobId}/quote/refresh`, {});
       await load();
       setNeedsRequote(false);
     } catch (failure) {
-      setError(failure instanceof ApiError ? failure.message : t("quote.errorLoad"));
+      setError(failure instanceof ApiError ? failure.message : t("quote.errorRequote"));
     } finally {
       setBusy(null);
     }
-  };
+  }, [jobId, load, t]);
+
+  // A delivery-mode change retires the quote: price the new mode right away
+  // instead of leaving the client in front of a quote they can no longer use.
+  const lastSignal = useRef(requoteSignal);
+  useEffect(() => {
+    if (requoteSignal === lastSignal.current) return;
+    lastSignal.current = requoteSignal;
+    void refreshQuote();
+  }, [requoteSignal, refreshQuote]);
 
   const handleAccept = async () => {
     if (!data?.quote) return;
@@ -194,13 +216,13 @@ export function QuotePanel({
 
   const handleReject = async () => {
     setBusy(ACTION_REJECT);
-    setError(null);
+    setRejectError(null);
     try {
       await apiPost(`/v1/jobs/${jobId}/quote/reject`, { reason: rejectReason });
       setShowReject(false);
       await load();
-    } catch {
-      setError(t("quote.errorReject", "Could not decline the quote. Please retry."));
+    } catch (failure) {
+      setRejectError(failure instanceof ApiError ? failure.message : t("quote.errorReject", "Could not decline the quote. Please retry."));
     } finally {
       setBusy(null);
     }
@@ -238,12 +260,34 @@ export function QuotePanel({
   }
 
   const quote = data?.quote;
+  if (loadFailed && !quote) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-xl">
+            <Receipt className="h-5 w-5 text-signal-400" />
+            {t("quote.title", "Your quote")}
+          </CardTitle>
+        </CardHeader>
+        <CardContent className="space-y-3">
+          <p role="alert" className="text-sm text-destructive">{t("quote.errorLoad", "Could not load the quote.")}</p>
+          <Button variant="outline" onClick={() => { setLoading(true); void load(); }}>
+            <RefreshCw className="mr-2 h-4 w-4" />
+            {t("quote.reload")}
+          </Button>
+        </CardContent>
+      </Card>
+    );
+  }
   if (!quote) return null;
 
   const decided = !quote.actionable;
   const accepted = quote.status === "accepted";
   const rejected = quote.status === "rejected";
   const expired = quote.status === "expired";
+  // A quote that can no longer be accepted (declined, expired, or retired by a
+  // delivery-mode change) is replaced by asking for a new one, right here.
+  const canRequote = !accepted && REQUOTABLE_STATUSES.includes(data?.job_status ?? "") && (decided || needsRequote);
   const savingsPct =
     quote.savings_vs_human != null ? Math.round(quote.savings_vs_human * 100) : null;
 
@@ -278,15 +322,36 @@ export function QuotePanel({
       </CardHeader>
 
       <CardContent className="space-y-6">
-        {error && (
+        {loadFailed && (
+          <p role="alert" className="text-sm text-destructive">{t("quote.errorLoad", "Could not load the quote.")}</p>
+        )}
+
+        {canRequote && (
+          <section className="space-y-3 rounded-lg border border-warning/40 bg-warning/10 p-4">
+            <p className="text-sm text-ink-200">
+              {rejected
+                ? t("quote.requoteAfterDecline")
+                : expired
+                  ? t("quote.requoteAfterExpiry")
+                  : needsRequote
+                    ? t("quote.requoteChanged")
+                    : t("quote.requoteAfterChange")}
+            </p>
+            {error && (
+              <p role="alert" className="text-sm text-destructive">{error}</p>
+            )}
+            <Button variant="outline" disabled={busy !== null} onClick={refreshQuote}>
+              {busy === "refresh" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-2 h-4 w-4" />}
+              {t("quote.requestNew")}
+            </Button>
+          </section>
+        )}
+
+        {error && !canRequote && (
           <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </p>
         )}
-
-        {(needsRequote || expired) && <Button variant="outline" disabled={busy !== null} onClick={refreshQuote}>
-          {t("quote.reviewUpdatedQuote")}
-        </Button>}
 
         {/* ---- Headline total ---- */}
         <section className="rounded-lg border border-signal-500/30 bg-signal-500/5 p-4">
@@ -453,14 +518,19 @@ export function QuotePanel({
               </p>
             </div>
 
+            {paymentOpen && (
+              <p className="mt-3 text-xs text-muted-foreground">{t("quote.declineWhilePaying")}</p>
+            )}
             <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:justify-end">
-              <Button
-                variant="outline"
-                onClick={() => setShowReject((v) => !v)}
-                disabled={busy !== null}
-              >
-                {t("quote.decline", "Decline")}
-              </Button>
+              {!paymentOpen && (
+                <Button
+                  variant="outline"
+                  onClick={() => { setShowReject((v) => !v); setRejectError(null); }}
+                  disabled={busy !== null}
+                >
+                  {t("quote.decline", "Decline")}
+                </Button>
+              )}
               <Button onClick={handleAccept} disabled={busy !== null}>
                 {busy === ACTION_ACCEPT
                   ? t("quote.accepting", "Approving…")
@@ -468,7 +538,7 @@ export function QuotePanel({
               </Button>
             </div>
 
-            {showReject && (
+            {showReject && !paymentOpen && (
               <div className="mt-4 rounded-lg border border-warning/40 bg-warning/10 p-3">
                 <label
                   htmlFor="quote-reject-reason"
@@ -479,10 +549,14 @@ export function QuotePanel({
                 <textarea
                   id="quote-reject-reason"
                   value={rejectReason}
+                  maxLength={LIMITS.declineReason}
                   onChange={(e) => setRejectReason(e.target.value)}
                   rows={3}
                   className="mt-2 w-full rounded-md border border-input bg-ink-900 p-2 text-sm text-ink-100 placeholder:text-ink-500 focus:border-signal-500 focus:outline-none focus:ring-1 focus:ring-signal-500"
                 />
+                {rejectError && (
+                  <p role="alert" className="mt-2 text-sm text-destructive">{rejectError}</p>
+                )}
                 <div className="mt-2 flex justify-end gap-2">
                   <Button
                     variant="ghost"
@@ -515,11 +589,6 @@ export function QuotePanel({
           </p>
         )}
 
-        {decided && !accepted && (
-          <p className="text-xs text-muted-foreground">
-            {t("quote.requoteHint", "Adjust your brief or delivery mode, then request a new quote.")}
-          </p>
-        )}
       </CardContent>
     </Card>
   );

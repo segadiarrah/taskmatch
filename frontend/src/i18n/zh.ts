@@ -104,7 +104,7 @@ const zh = {
       totalSpent: "\u603b\u652f\u51fa",
     },
     new: {
-      recovery: {"retry": "重试提交", "savedDraft": "草稿已保存。请重试剩余步骤，无需创建新工作。", "viewDraft": "查看已保存的草稿", "uploadFailed": "文档上传失败。草稿已保存，请重试以上传全部附件。", "planningFailed": "规划未能启动。草稿和已上传文档均已保存，请重试提交。", "createFailed": "无法创建工作，请重试。", "titleRequired": "请输入标题。", "descriptionRequired": "请输入描述。", "minInvalid": "请输入有效的最低预算。", "maxInvalid": "最高预算不得低于最低预算。"},
+      recovery: {"retry": "重试提交", "savedDraft": "草稿已保存。请重试剩余步骤，无需创建新工作。", "viewDraft": "查看已保存的草稿", "uploadFailed": "有附件未能添加：请查看“附件”中该文件下方的提示。移除或替换该文件后重试。您的草稿已保存。", "planningFailed": "规划未能启动。草稿和已上传文档均已保存，请重试提交。", "createFailed": "无法创建工作，请重试。", "titleRequired": "请输入标题。", "descriptionRequired": "请输入描述。", "minInvalid": "请输入有效的最低预算。", "maxInvalid": "最高预算不得低于最低预算。"},
       breadcrumb: "\u6211\u7684\u4efb\u52a1",
       title: "\u521b\u5efa\u65b0\u4efb\u52a1",
       subtitle:
@@ -122,8 +122,12 @@ const zh = {
       dropFiles: "\u5c06\u6587\u4ef6\u62d6\u5230\u6b64\u5904\uff0c\u6216",
       browse: "\u6d4f\u89c8",
       acceptedFiles:
-        "\u89c4\u683c\u3001\u9700\u6c42\u8bf4\u660e\u3001\u6570\u636e\u3001\u8bbe\u8ba1\u7a3f\u2014\u2014\u652f\u6301 PDF\u3001Word\u3001TXT\u3001Markdown\u3001CSV\u3001JSON \u7b49\u3002\u5e73\u53f0\u4f1a\u63d0\u53d6\u5176\u4e2d\u7684\u6587\u672c\u5e76\u7eb3\u5165\u9700\u6c42\u8bf4\u660e\u3002",
+        "规格说明、需求简介、数据——支持 PDF、Word（.docx）、文本（.txt、.md）、CSV 或 JSON。平台会提取文本并纳入您的需求。",
       removeFile: "\u79fb\u9664 {name}",
+      "unsupportedFiles": "未添加：{names}。TaskMatch 可读取 PDF、Word（.docx）、文本（.txt、.md）、CSV 和 JSON 文件。请将文件另存为上述格式之一，或将其内容粘贴到描述中。",
+      "fileNetwork": "无法发送此文件：请检查网络连接后重试。",
+      "fileFailed": "无法添加此文件。请移除该文件或重试。",
+      "fileAttached": "已附加",
       budget: { title: "\u9884\u7b97\u4e0e\u65f6\u95f4", subtitle: "\u8bbe\u5b9a\u9884\u7b97\u533a\u95f4\u548c\u9879\u76ee\u622a\u6b62\u65e5\u671f\u3002" },
       minBudget: "\u6700\u4f4e\u9884\u7b97",
       maxBudget: "\u6700\u9ad8\u9884\u7b97",
@@ -152,6 +156,7 @@ const zh = {
     },
     detail: {
       notFound: "\u672a\u627e\u5230\u4efb\u52a1",
+      "loadFailed": "无法加载该项目。",
       backToJobs: "\u8fd4\u56de\u4efb\u52a1\u5217\u8868",
       breadcrumbDashboard: "\u4eea\u8868\u76d8",
       breadcrumbJobs: "\u4efb\u52a1",
@@ -195,6 +200,27 @@ const zh = {
       actionFailed: "请求未能保存，请重试。已确认的状态未发生变化。",
       refresh: "刷新状态",
       waiting: "规划仍在等待中。请刷新状态继续查询。",
+      "failedTitle": "我们未能准备计划和报价",
+      "failedBody": "准备此请求时我们这边出现了问题。未产生任何费用，您的请求已保存。请重试，或先修改请求。我们的团队已收到通知。",
+      "retryPlanning": "重试",
+      "editRequest": "修改请求",
+      "saveEdit": "保存修改",
+      "editRequired": "请填写标题和描述。",
+      "missionTitle": "这是一项人工任务",
+      "missionBody": "人工任务在人工任务空间中审核和发布，不在此处提交。请在该空间中跟进。",
+      "missionCta": "打开我的人工任务",
+      "workingTitle": "工作正在进行中",
+      "workingBody": "随着每项任务的推进，此页面会自动更新。",
+      "blockedTitle": "有一项任务受阻",
+      "blockedBody": "有一项任务未能自动完成。我们的团队已收到通知并正在处理，您无需进行任何操作。",
+      "taskBlocked": "受阻——团队正在处理",
+      "taskWorking": "进行中",
+      "specLine": {
+        "budget": "预算：{min} – {max}",
+        "deadline": "截止日期：{date}",
+        "complete": "完成：{title}",
+        "onTime": "按时、在预算内交付所有列出的成果",
+      },
       producedBy: "由 {name} 生成",
       reason: "能力匹配：{capability}/100。成功率：{rate}/100。质量评分：{score}/100。经验评分：{count}/100。",
       reasonFallback: "根据已注册的能力进行匹配。",
@@ -260,6 +286,7 @@ const zh = {
       create: "\u521b\u5efa\u4efb\u52a1",
       createFirst: "\u521b\u5efa\u7b2c\u4e00\u4e2a\u4efb\u52a1",
       retry: "\u91cd\u8bd5",
+      "loadFailed": "无法加载您的项目。",
       // Le chinois n'a qu'une forme ; les deux cat\u00e9gories portent le m\u00eame texte
       // pour que la forme du dictionnaire reste identique \u00e0 celle de l'anglais.
       found: {
@@ -272,8 +299,8 @@ const zh = {
       allStatuses: "\u5168\u90e8\u72b6\u6001",
       status: {
         draft: "\u8349\u7a3f",
-        pending: "\u5f85\u5904\u7406",
-        active: "\u8fdb\u884c\u4e2d",
+        "planning": "准备中",
+        "quoted": "待审核报价",
         in_progress: "\u6267\u884c\u4e2d",
         client_review: "\u5ba2\u6237\u5ba1\u9605",
         completed: "\u5df2\u5b8c\u6210",
@@ -638,6 +665,14 @@ const zh = {
     errorLoad: "\u65e0\u6cd5\u52a0\u8f7d\u62a5\u4ef7\u3002",
     errorAccept: "\u65e0\u6cd5\u786e\u8ba4\u62a5\u4ef7\uff0c\u8bf7\u91cd\u8bd5\u3002",
     errorReject: "\u65e0\u6cd5\u62d2\u7edd\u62a5\u4ef7\uff0c\u8bf7\u91cd\u8bd5\u3002",
+    "errorRequote": "无法申请新报价，请重试。",
+    "reload": "重新加载报价",
+    "requoteAfterDecline": "您已拒绝此报价。如有需要，请在下方更改交付方式，然后申请新报价。",
+    "requoteAfterExpiry": "此报价已过期。请申请新报价以继续。",
+    "requoteChanged": "此报价已无法按原样支付。请申请更新后的报价，并在付款前核对总额。",
+    "requoteAfterChange": "交付方式已更改，此报价不再适用。请申请新报价以查看正确价格。",
+    "requestNew": "申请新报价",
+    "declineWhilePaying": "此报价有一笔未完成的付款。如需拒绝报价，请先在“付款”部分取消该付款。",
   },
 
   /* ------------------------------------------------------------------------ */
@@ -659,7 +694,8 @@ const zh = {
     },
     requirements: "\u9700\u8981\u60a8\u63d0\u4f9b\u7684\u5185\u5bb9",
     requoteNotice:
-      "\u66f4\u6539\u4ea4\u4ed8\u65b9\u5f0f\u4f1a\u6539\u53d8\u6240\u9700\u7684\u5de5\u4f5c\u91cf\u3002\u8bf7\u91cd\u65b0\u7533\u8bf7\u62a5\u4ef7\u4ee5\u5339\u914d\u4ef7\u683c\u3002",
+      "交付方式已更改：上方报价正在重新计算。付款前请核对新的总额。",
+    "modeWhilePaying": "此报价有一笔未完成的付款。请先在“付款”部分取消该付款，才能更改交付方式。",
     accessTitle: "\u8bbf\u95ee\u51ed\u636e",
     accessHelp:
       "\u9759\u6001\u52a0\u5bc6\u5b58\u50a8\uff0c\u9650\u5236\u67e5\u770b\u6b21\u6570\uff0c\u6bcf\u6b21\u8bbf\u95ee\u5747\u6709\u5ba1\u8ba1\u8bb0\u5f55\uff0c\u5e76\u5728\u60a8\u9a8c\u6536\u65f6\u81ea\u52a8\u5410\u9500\u3002",

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { apiGet, apiPost, apiPut } from "@/lib/api";
+import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
 import { useTranslation } from "@/lib/i18n";
 import { formatDeliveryRequirement } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -73,8 +73,19 @@ const MODES = Object.keys(MODE_ICONS) as DeliveryMode[];
 /*  Component                                                                 */
 /* -------------------------------------------------------------------------- */
 
-export function DeliveryPanel({ jobId }: { jobId: string }) {
+export function DeliveryPanel({
+  jobId,
+  paymentOpen = false,
+  onModeChanged,
+}: {
+  jobId: string;
+  /** A payment session is open: the quote, and so the mode, cannot change until it is cancelled. */
+  paymentOpen?: boolean;
+  /** Called after the mode changed, so the quote is re-priced for it. */
+  onModeChanged?: () => void;
+}) {
   const { t, locale } = useTranslation();
+  const failure = (cause: unknown, fallback: string) => (cause instanceof ApiError ? cause.message : fallback);
   const [plan, setPlan] = useState<DeliveryPlan | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -113,8 +124,9 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
       );
       setPlan(res);
       setRequoteNeeded(Boolean(res.requote_recommended));
-    } catch {
-      setError(t("delivery.errorUpdate", "Could not update the delivery mode."));
+      if (res.requote_recommended) onModeChanged?.();
+    } catch (cause) {
+      setError(failure(cause, t("delivery.errorUpdate", "Could not update the delivery mode.")));
     } finally {
       setBusy(false);
     }
@@ -135,8 +147,8 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
       setNewSecret("");
       setNewLabel("");
       await load();
-    } catch {
-      setError(t("delivery.errorGrant", "Could not store the credential."));
+    } catch (cause) {
+      setError(failure(cause, t("delivery.errorGrant", "Could not store the credential.")));
     } finally {
       setBusy(false);
     }
@@ -151,8 +163,8 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
       );
       setRevealed((prev) => ({ ...prev, [grantId]: res.secret }));
       await load();
-    } catch {
-      setError(t("delivery.errorReveal", "This credential can no longer be revealed."));
+    } catch (cause) {
+      setError(failure(cause, t("delivery.errorReveal", "This credential can no longer be revealed.")));
     }
   };
 
@@ -166,8 +178,8 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
         return next;
       });
       await load();
-    } catch {
-      setError(t("delivery.errorRevoke", "Could not revoke the credential."));
+    } catch (cause) {
+      setError(failure(cause, t("delivery.errorRevoke", "Could not revoke the credential.")));
     } finally {
       setBusy(false);
     }
@@ -179,8 +191,8 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
       await apiPost(`/v1/jobs/${jobId}/delivery/sign-off`, { notes: "" });
       setRevealed({});
       await load();
-    } catch {
-      setError(t("delivery.errorSignOff", "Could not confirm the handover."));
+    } catch (cause) {
+      setError(failure(cause, t("delivery.errorSignOff", "Could not confirm the handover.")));
     } finally {
       setBusy(false);
     }
@@ -201,7 +213,7 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
 
   const ModeIcon = MODE_ICONS[plan.mode] ?? FileText;
   const signedOff = Boolean(plan.signed_off_at);
-  const modeLocked = signedOff;
+  const modeLocked = signedOff || paymentOpen;
 
   return (
     <Card>
@@ -225,7 +237,7 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
 
       <CardContent className="space-y-6">
         {error && (
-          <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
+          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
             {error}
           </p>
         )}
@@ -254,6 +266,10 @@ export function DeliveryPanel({ jobId }: { jobId: string }) {
               );
             })}
           </div>
+
+          {paymentOpen && !signedOff && (
+            <p className="mt-3 text-xs text-muted-foreground">{t("delivery.modeWhilePaying")}</p>
+          )}
 
           {requoteNeeded && (
             <p className="mt-3 flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 p-3 text-xs text-ink-200">
