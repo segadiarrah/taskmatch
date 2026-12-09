@@ -195,7 +195,14 @@ def _stripe_url(value: Any) -> str:
     return value
 
 
-def _return_urls() -> tuple[str, str]:
+# Where the payment provider sends a member back, by the space the request came from.
+RETURN_PAGES = {
+    "developer": "/developer/earnings?connect=",
+    "worker": "/human-tasks?view=work&connect=",
+}
+
+
+def _return_urls(origin: str = "developer") -> tuple[str, str]:
     base = settings.BILLING_SITE_URL.rstrip("/")
     parsed = urlsplit(base)
     local_http = parsed.scheme == "http" and parsed.hostname in {"localhost", "127.0.0.1"}
@@ -208,12 +215,25 @@ def _return_urls() -> tuple[str, str]:
         or (parsed.scheme != "https" and not (settings.ENV != "production" and local_http))
     ):
         raise StripeConnectError("The billing return URL is not configured safely.", 503)
-    return f"{base}/developer/earnings?connect=return", f"{base}/developer/earnings?connect=refresh"
+    page = RETURN_PAGES[origin]
+    return f"{base}{page}return", f"{base}{page}refresh"
 
 
-async def onboarding(db: AsyncSession, user_id: uuid.UUID, country: str | None) -> dict[str, str]:
+def _wants_card_payments(exc: StripeGatewayError) -> bool:
+    """Stripe refused an account asking for transfers alone and named the remedy.
+
+    It does so when the account is in another region than the platform: the
+    account must then ask for card payments as well, even if it never takes any.
+    """
+    reason = exc.provider_message or ""
+    return exc.status_code == 400 and "card_payments" in reason and "transfers" in reason
+
+
+async def onboarding(
+    db: AsyncSession, user_id: uuid.UUID, country: str | None, origin: str = "developer"
+) -> dict[str, str]:
     gateway = _configured_gateway()
-    return_url, refresh_url = _return_urls()
+    return_url, refresh_url = _return_urls(origin)
     country = country.upper() if country else None
     if country and country not in ISO_COUNTRIES:
         raise StripeConnectError("Country must be a two-letter ISO country code.", 422)
@@ -247,22 +267,33 @@ async def onboarding(db: AsyncSession, user_id: uuid.UUID, country: str | None) 
             )
     await db.commit()  # Do not hold a database transaction during a Stripe request.
     if not account_id:
+        request = {
+            "country": reserved_country,
+            "controller[stripe_dashboard][type]": "express",
+            "controller[fees][payer]": "application",
+            "controller[losses][payments]": "application",
+            "controller[requirement_collection]": "stripe",
+            "capabilities[transfers][requested]": "true",
+            "metadata[app]": "taskmatch",
+            "metadata[taskmatch_user_id]": str(user_id),
+        }
+        key = _creation_key(user_id, created)
         try:
-            value = await gateway.request(
-                "POST",
-                "/accounts",
-                data={
-                    "country": reserved_country,
-                    "controller[stripe_dashboard][type]": "express",
-                    "controller[fees][payer]": "application",
-                    "controller[losses][payments]": "application",
-                    "controller[requirement_collection]": "stripe",
-                    "capabilities[transfers][requested]": "true",
-                    "metadata[app]": "taskmatch",
-                    "metadata[taskmatch_user_id]": str(user_id),
-                },
-                idempotency_key=_creation_key(user_id, created),
-            )
+            try:
+                value = await gateway.request(
+                    "POST", "/accounts", data=request, idempotency_key=key
+                )
+            except StripeGatewayError as exc:
+                if not _wants_card_payments(exc):
+                    raise
+                # Same attempt, second form of the request: its own key, so a retry
+                # of this attempt replays both answers instead of creating twice.
+                value = await gateway.request(
+                    "POST",
+                    "/accounts",
+                    data={**request, "capabilities[card_payments][requested]": "true"},
+                    idempotency_key=key + ":card-payments",
+                )
         except StripeGatewayError as exc:
             if exc.status_code in DEFINITIVE_REFUSALS:
                 raise await _release_refused_reservation(db, user_id, exc) from None

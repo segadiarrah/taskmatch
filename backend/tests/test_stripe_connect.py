@@ -31,6 +31,13 @@ from app.services import stripe_connect
 from app.services.stripe_gateway import StripeGateway
 
 
+# The provider's own words when an account in another region asks for transfers alone.
+TRANSFERS_ALONE = (
+    "When requesting the `transfers` capability for accounts in FR, you must either specify the "
+    "`recipient` service agreement, or request the `card_payments` capability along with `transfers`."
+)
+
+
 @pytest_asyncio.fixture
 async def connect(monkeypatch):
     url = os.environ.get("TEST_DATABASE_URL")
@@ -86,6 +93,7 @@ async def connect(monkeypatch):
                 calls=[],
                 fail_account=False,
                 refuse_account=None,
+                transfers_alone_refused=False,
                 account_metadata=None,
                 redirect=None,
                 active=False,
@@ -110,6 +118,8 @@ async def connect(monkeypatch):
                         return httpx.Response(
                             503, json={"error": {"message": "secret provider diagnostics"}}
                         )
+                    if state.transfers_alone_refused and "capabilities[card_payments][requested]" not in data:
+                        return httpx.Response(400, json={"error": {"type": "invalid_request_error", "message": TRANSFERS_ALONE}})
                     if state.refuse_account:
                         return httpx.Response(
                             state.refuse_account[0],
@@ -564,3 +574,44 @@ async def test_account_refused_for_its_own_details_is_reported_as_such(connect):
     assert refused == {"detail": "The payout account request was not accepted"}
     async with connect.factory() as db:
         assert await db.get(StripeConnectAccount, connect.users["developer"].id) is None
+
+
+async def test_a_worker_is_sent_back_to_their_own_space(connect):
+    await call(connect, "POST", "/onboarding", json={"country": "FR", "origin": "worker"})
+    link = next(item[2] for item in connect.calls if item[1] == "/v1/account_links")
+    assert link["return_url"] == "http://localhost:3111/human-tasks?view=work&connect=return"
+    assert link["refresh_url"] == "http://localhost:3111/human-tasks?view=work&connect=refresh"
+    # The page is one of ours by name: no address is ever taken from the request.
+    await call(connect, "POST", "/onboarding", json={"origin": "https://elsewhere.example"}, expected=422)
+    await call(connect, "POST", "/onboarding", json={"origin": "admin"}, expected=422)
+
+
+async def test_account_in_another_region_asks_for_the_capability_the_provider_requires(connect):
+    """Transfers alone are refused across regions; the provider names the remedy and it is applied."""
+    connect.transfers_alone_refused = True
+    result = await call(connect, "POST", "/onboarding", json={"country": "FR"})
+    assert result["url"].startswith("https://connect.stripe.com/")
+    attempts = [item for item in connect.calls if item[1] == "/v1/accounts"]
+    assert ["capabilities[card_payments][requested]" in item[2] for item in attempts] == [False, True]
+    # Each form of the request keeps its own key: retrying the attempt never creates twice.
+    assert attempts[1][3] == attempts[0][3] + ":card-payments"
+    assert connect.account_created["capabilities[transfers][requested]"] == "true"
+    async with connect.factory() as db:
+        account = await db.get(StripeConnectAccount, connect.users["developer"].id)
+        assert account.account_id == "acct_unit"
+        # Nothing was refused in the end: nobody is alerted.
+        assert (await db.scalars(select(AuditLog).where(AuditLog.action == "stripe.connect.onboarding_refused"))).all() == []
+        assert (await db.scalars(select(MailOutbox).where(MailOutbox.kind == "alert"))).all() == []
+
+
+async def test_account_refused_in_both_forms_frees_the_reservation(connect):
+    connect.transfers_alone_refused = True
+    connect.refuse_account = (400, "GB is not supported for accounts of this platform")
+    refused = await call(connect, "POST", "/onboarding", json={"country": "FR"}, expected=422)
+    assert refused == {"detail": "The payout account request was not accepted"}
+    assert sum(item[1] == "/v1/accounts" for item in connect.calls) == 2
+    async with connect.factory() as db:
+        assert await db.get(StripeConnectAccount, connect.users["developer"].id) is None
+        alerts = (await db.scalars(select(MailOutbox).where(MailOutbox.kind == "alert"))).all()
+    # The operator reads the reason of the last refusal, the one that decided.
+    assert len(alerts) == 1 and "GB is not supported" in " ".join(alerts[0].payload["lines"])

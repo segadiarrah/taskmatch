@@ -75,3 +75,17 @@ export function isPendingPayout(status: string): boolean {
 
 // What the payment page sends the member back with after a payment-method setup.
 export const PAYMENT_SETUP_RETURN = { key: "payment_setup", complete: "complete", cancelled: "cancelled" } as const;
+
+// What the payment page sends a worker back with after setting up a payout account.
+export const PAYOUT_RETURN = { key: "connect", complete: "return", expired: "refresh" } as const;
+
+/** Where a payout account stands, as the API reports it. */
+export interface PayoutStatus {
+  details_submitted: boolean;
+  transfers_enabled: boolean;
+  payouts_enabled: boolean;
+}
+export function payoutStage(status: PayoutStatus): "ready" | "checking" | "incomplete" {
+  if (status.transfers_enabled && status.payouts_enabled) return "ready";
+  return status.details_submitted ? "checking" : "incomplete";
+}

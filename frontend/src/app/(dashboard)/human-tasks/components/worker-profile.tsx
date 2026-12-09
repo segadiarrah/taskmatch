@@ -1,6 +1,8 @@
 "use client";
 import { DirectorySettings } from "@/components/dashboard/directory-settings";
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "next/navigation";
+import { PAYOUT_RETURN, payoutStage, type PayoutStatus } from "@/lib/billing";
 import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
 import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
@@ -55,6 +57,27 @@ export function WorkerProfile({
   const [languageError, setLanguageError] = useState("");
   const saveResult = useFeedback();
   const payoutResult = useFeedback();
+  const returned = useSearchParams().get(PAYOUT_RETURN.key);
+  const handledReturn = useRef(false);
+  const paymentSection = useRef<HTMLDetailsElement>(null);
+  const reportPayouts = payoutResult.report;
+  /** Asks the payment provider where the payout account stands and says it in one sentence. */
+  async function refreshPayouts() {
+    const status = await apiPost<PayoutStatus>("/v1/billing/connect/sync");
+    onSaved(await apiGet<Worker>("/v1/workers/me"));
+    return { ready: w.payoutsReady, checking: w.payoutsChecking, incomplete: w.payoutsIncomplete }[payoutStage(status)];
+  }
+  useEffect(() => {
+    // Back from the payment provider: open the section and say where things stand, once.
+    if (!worker || handledReturn.current) return;
+    if (returned !== PAYOUT_RETURN.complete && returned !== PAYOUT_RETURN.expired) return;
+    handledReturn.current = true;
+    if (paymentSection.current) paymentSection.current.open = true;
+    window.history.replaceState(null, "", "/human-tasks?view=work");
+    if (returned === PAYOUT_RETURN.expired) reportPayouts({ notice: w.payoutsLinkExpired });
+    else void act(refreshPayouts, reportPayouts);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per return, guarded by the ref
+  }, [worker, returned]);
   const initialZone =
     worker?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
   const zones = useMemo(() => timeZones(initialZone), [initialZone]);
@@ -107,6 +130,7 @@ export function WorkerProfile({
       try {
         const r = await apiPost<{ url: string }>("/v1/billing/connect/onboarding", {
           country: worker?.country,
+          origin: "worker",
         });
         window.location.assign(r.url);
       } catch (e) {
@@ -294,7 +318,7 @@ export function WorkerProfile({
         </Button>
         <ActionFeedback feedback={saveResult.feedback} onDismiss={saveResult.clear} />
       </form>
-      <details className="border-t border-ink-800 pt-5">
+      <details ref={paymentSection} className="border-t border-ink-800 pt-5">
         <summary className="cursor-pointer text-sm font-semibold">{c.paymentDetails}</summary>
         <div className="mt-4 space-y-4">
           <p className="text-sm text-ink-400">{c.setupLater}</p>
@@ -309,12 +333,7 @@ export function WorkerProfile({
                 type="button"
                 variant="ghost"
                 disabled={busy}
-                onClick={() =>
-                  void act(async () => {
-                    await apiPost("/v1/billing/connect/sync");
-                    onSaved(await apiGet<Worker>("/v1/workers/me"));
-                  }, payoutResult.report)
-                }
+                onClick={() => void act(refreshPayouts, payoutResult.report)}
               >
                 {t("human.sync")}
               </Button>

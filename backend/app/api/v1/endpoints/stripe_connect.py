@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Awaitable
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -45,6 +45,8 @@ class ConnectStatus(BaseModel):
 class OnboardingRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     country: str | None = Field(default=None, pattern=r"^[A-Za-z]{2}$")
+    # The space the member started from, which is where they are sent back.
+    origin: Literal["developer", "worker"] = "developer"
 
 
 class RedirectResponse(BaseModel):
@@ -81,7 +83,7 @@ async def create_onboarding_link(
     user: Developer,
     db: Database,
 ) -> dict[str, Any]:
-    return await _respond(stripe_connect.onboarding(db, user.id, body.country))
+    return await _respond(stripe_connect.onboarding(db, user.id, body.country, body.origin))
 
 
 @router.post("/connect/sync", response_model=ConnectStatus)

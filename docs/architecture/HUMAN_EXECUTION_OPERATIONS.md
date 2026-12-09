@@ -66,6 +66,11 @@ historiques exigent une consolidation opérateur, sans fusion automatique danger
 
 L'identité reste pending jusqu'à vérification indépendante. Le travailleur peut
 configurer ses paiements plus tard avec `/billing/connect/onboarding`, puis `/sync`.
+Depuis son espace, la demande porte `origin: "worker"` : le prestataire de paiement le
+ramène sur `/human-tasks?view=work&connect=return` (ou `connect=refresh` si le lien a
+expiré), où la section des paiements s'ouvre et dit où en est le compte. Un compte situé
+hors de la région de la plateforme est créé avec `card_payments` en plus de `transfers`,
+parce que le prestataire de paiement refuse `transfers` seul dans ce cas.
 Aucun accès à une mission rémunérée avant vérification, consentement, disponibilité,
 compétences déclarées **et attestées**, langue et capacité de transfert et de versement.
 Le pays changé remet la vérification en attente. De nouvelles compétences déclarées

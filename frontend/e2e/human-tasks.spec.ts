@@ -317,6 +317,56 @@ test("returning from the payment page confirms the setup once and says what happ
   expect(confirmations).toBe(2);
 });
 
+test("a worker coming back from the payout page lands in their own space and reads where the account stands", async ({ page }) => {
+  await session(page);
+  const worker = {
+    agent_id: "agent", user_id: "owner", full_name: "Worker", country: "FR", languages: ["fr"], timezone: "Europe/Paris",
+    skills: ["translation"], attested_skills: [], available: true, data_consent: true, service_area: "Lyon",
+    desired_rate_minor: 2000, payment_eligible: false, verification_status: "pending", payout_account: true,
+    eligibility_reasons: ["payment_onboarding_required"],
+  };
+  await page.route("**/api/v1/workers/me", (r) => r.fulfill({ json: worker }));
+  await page.route("**/api/v1/agents/agent/directory", (r) => r.fulfill({ status: 404, json: { detail: "Not found" } }));
+  let status = { details_submitted: true, transfers_enabled: false, payouts_enabled: false };
+  let refreshed = 0;
+  await page.route("**/api/v1/billing/connect/sync", (r) => {
+    refreshed += 1;
+    return r.fulfill({ json: { account_id: "acct_1", country: "FR", requirements: [], enabled: true, mode: "test", ...status } });
+  });
+  let asked: Record<string, unknown> | undefined;
+  await page.route("**/api/v1/billing/connect/onboarding", (r) => {
+    asked = r.request().postDataJSON();
+    return r.fulfill({ status: 503, json: { detail: "Payout onboarding is not open yet" } });
+  });
+
+  // Details sent, verification still running: said in the payments section, opened for them.
+  await page.goto("/human-tasks?view=work&connect=return");
+  await expect(page.getByText("Your details were sent.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Set up payments", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/human-tasks\?view=work$/);
+  expect(refreshed).toBe(1);
+
+  // Verified since: the same return says the account is ready.
+  status = { details_submitted: true, transfers_enabled: true, payouts_enabled: true };
+  await page.goto("/human-tasks?view=work&connect=return");
+  await expect(page.getByText("Your payout account is ready: you can accept missions and be paid.", { exact: true })).toBeVisible();
+
+  // The form was left before the end.
+  status = { details_submitted: false, transfers_enabled: false, payouts_enabled: false };
+  await page.goto("/human-tasks?view=work&connect=return");
+  await expect(page.getByText("Some details are still missing.", { exact: false })).toBeVisible();
+
+  // An expired link asks nothing of the provider and says how to get a new one.
+  refreshed = 0;
+  await page.goto("/human-tasks?view=work&connect=refresh");
+  await expect(page.getByText("That link expired or was already used.", { exact: false })).toBeVisible();
+  expect(refreshed).toBe(0);
+
+  // Starting again from here asks to come back here.
+  await page.getByRole("button", { name: "Set up payments", exact: true }).click();
+  await expect.poll(() => asked).toEqual({ country: "FR", origin: "worker" });
+});
+
 test('brief progresses with Enter without validating hidden later steps', async ({page}) => {
   await session(page);
   await page.goto('/human-tasks?view=request');

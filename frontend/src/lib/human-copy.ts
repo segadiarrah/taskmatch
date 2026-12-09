@@ -778,6 +778,13 @@ const workerEn = {
   payoutsIntro:
     "To be paid, you also need a payout account. Setting it up takes you to the secure page of our payment provider.",
   payoutsLater: "Nothing is wrong on your side: payouts open later, for every worker at once.",
+  payoutsReady: "Your payout account is ready: you can accept missions and be paid.",
+  payoutsChecking:
+    "Your details were sent. Our payment provider is checking them, which takes from a few minutes to a few days. There is nothing else for you to do: the status will be up to date on your next visit.",
+  payoutsIncomplete:
+    "Some details are still missing. Select “Set up payments” to pick up where you left off: what you already entered is kept.",
+  payoutsLinkExpired:
+    "That link expired or was already used. Select “Set up payments” to get a new one: what you already entered is kept.",
   dismiss: "Close",
   // Each reason a claim or a profile is not ready, with what to do about it.
   worker_profile_required: "Save your worker profile first.",
@@ -840,6 +847,13 @@ const workerFr: WorkerCopy = {
     "Pour être payé, il vous faut aussi un compte de versement. Sa configuration se fait sur la page sécurisée de notre prestataire de paiement.",
   payoutsLater:
     "Rien n’est en cause de votre côté : les versements ouvriront plus tard, pour tous les intervenants en même temps.",
+  payoutsReady: "Votre compte de versement est prêt : vous pouvez accepter des missions et être payé.",
+  payoutsChecking:
+    "Vos informations ont bien été transmises. Notre prestataire de paiement les vérifie, ce qui prend de quelques minutes à quelques jours. Vous n’avez rien d’autre à faire : l’état sera à jour à votre prochaine visite.",
+  payoutsIncomplete:
+    "Il manque encore des informations. Cliquez sur « Configurer mes paiements » pour reprendre où vous vous êtes arrêté : ce que vous avez déjà saisi est conservé.",
+  payoutsLinkExpired:
+    "Ce lien a expiré ou a déjà servi. Cliquez sur « Configurer mes paiements » pour en obtenir un nouveau : ce que vous avez déjà saisi est conservé.",
   dismiss: "Fermer",
   worker_profile_required: "Enregistrez d’abord votre profil d’intervenant.",
   executor_unavailable: "Votre profil d’intervenant est désactivé. Contactez l’assistance pour le réactiver.",
@@ -899,6 +913,13 @@ const workerEs: WorkerCopy = {
   payoutsIntro:
     "Para cobrar, también necesitas una cuenta de cobro. Se configura en la página segura de nuestro proveedor de pagos.",
   payoutsLater: "No hay ningún problema por tu parte: los cobros se abrirán más adelante, para todos a la vez.",
+  payoutsReady: "Tu cuenta de cobro está lista: puedes aceptar misiones y cobrar.",
+  payoutsChecking:
+    "Tus datos se han enviado. Nuestro proveedor de pagos los está comprobando, lo que tarda entre unos minutos y unos días. No tienes que hacer nada más: el estado estará al día en tu próxima visita.",
+  payoutsIncomplete:
+    "Aún faltan datos. Pulsa «Configurar pagos» para continuar donde lo dejaste: lo que ya has introducido se conserva.",
+  payoutsLinkExpired:
+    "Ese enlace ha caducado o ya se ha usado. Pulsa «Configurar pagos» para obtener uno nuevo: lo que ya has introducido se conserva.",
   dismiss: "Cerrar",
   worker_profile_required: "Guarda primero tu perfil profesional.",
   executor_unavailable: "Tu perfil profesional está desactivado. Contacta con soporte para reactivarlo.",
@@ -958,6 +979,13 @@ const workerPt: WorkerCopy = {
   payoutsIntro:
     "Para receber, precisa também de uma conta de recebimento. A configuração é feita na página segura do nosso prestador de pagamentos.",
   payoutsLater: "Não há nenhum problema do seu lado: os recebimentos abrem mais tarde, para todos ao mesmo tempo.",
+  payoutsReady: "A sua conta de recebimento está pronta: pode aceitar missões e receber.",
+  payoutsChecking:
+    "Os seus dados foram enviados. O nosso prestador de pagamentos está a verificá-los, o que demora de alguns minutos a alguns dias. Não precisa de fazer mais nada: o estado estará atualizado na sua próxima visita.",
+  payoutsIncomplete:
+    "Ainda faltam dados. Selecione «Configurar pagamentos» para continuar onde ficou: o que já introduziu fica guardado.",
+  payoutsLinkExpired:
+    "Essa ligação expirou ou já foi usada. Selecione «Configurar pagamentos» para obter uma nova: o que já introduziu fica guardado.",
   dismiss: "Fechar",
   worker_profile_required: "Guarde primeiro o seu perfil profissional.",
   executor_unavailable: "O seu perfil profissional está desativado. Contacte o suporte para o reativar.",
@@ -1015,6 +1043,10 @@ const workerZh: WorkerCopy = {
   timezoneHint: "用于按您的当地时间显示截止时间。",
   payoutsIntro: "要收到报酬，您还需要一个收款账户。设置将在我们支付服务商的安全页面上完成。",
   payoutsLater: "这不是您这边的问题：收款功能稍后会为所有工作人员统一开放。",
+  payoutsReady: "您的收款账户已就绪：您可以接受任务并收到报酬。",
+  payoutsChecking: "您的信息已提交。我们的支付服务商正在审核，需要几分钟到几天不等。您无需再做任何操作，下次访问时状态会是最新的。",
+  payoutsIncomplete: "仍有信息未填写。请点击“设置收款”继续填写，已输入的内容会保留。",
+  payoutsLinkExpired: "该链接已过期或已被使用。请点击“设置收款”获取新链接，已输入的内容会保留。",
   dismiss: "关闭",
   worker_profile_required: "请先保存您的工作人员资料。",
   executor_unavailable: "您的工作人员资料已停用。请联系支持团队重新启用。",
