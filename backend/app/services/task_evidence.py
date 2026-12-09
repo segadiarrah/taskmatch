@@ -1,8 +1,10 @@
-"""Private, bounded photo evidence attached to the existing task contract."""
+"""Private, bounded photo and document evidence attached to the existing task contract."""
 import asyncio
 import hashlib
+import io
 import os
 import uuid
+import zipfile
 from pathlib import Path
 
 from fastapi import HTTPException, UploadFile
@@ -18,10 +20,37 @@ from app.services.task_access import load_execution_task
 MAX_PHOTO_BYTES = 10 * 1024 * 1024
 MAX_TASK_PHOTOS = 10
 PHOTO_TYPES = {'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp'}
+DOCX = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+# Writers, proofreaders and translators deliver documents, not photos.
+DOCUMENT_TYPES = {'application/pdf': 'pdf', DOCX: 'docx'}
+FILE_TYPES = {**PHOTO_TYPES, **DOCUMENT_TYPES}
+
+
+def document_type(data: bytes) -> str | None:
+    """A PDF, or a Word document without macros, recognized from its content."""
+    if data.startswith(b'%PDF-'):
+        return 'application/pdf'
+    if not data.startswith(b'PK\x03\x04'):
+        return None
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as archive:
+            names = set(archive.namelist())
+            if '[Content_Types].xml' not in names or 'word/document.xml' not in names:
+                return None
+            if any(name.lower().endswith('vbaproject.bin') for name in names):
+                return None
+            if b'macroEnabled' in archive.read('[Content_Types].xml'):
+                return None
+    except (zipfile.BadZipFile, KeyError, ValueError, RuntimeError):
+        return None
+    return DOCX
 
 
 def photo_type(data: bytes) -> str:
     """Recognize allowed binary signatures; a client MIME/filename is never proof."""
+    document = document_type(data)
+    if document:
+        return document
     if len(data) >= 4 and data.startswith(b'\xff\xd8\xff'):
         return 'image/jpeg'
     if len(data) >= 24 and data.startswith(b'\x89PNG\r\n\x1a\n') and data[12:16] == b'IHDR':
@@ -30,7 +59,7 @@ def photo_type(data: bytes) -> str:
             and data[12:16] in (b'VP8 ', b'VP8L', b'VP8X')
             and int.from_bytes(data[4:8], 'little') == len(data) - 8):
         return 'image/webp'
-    raise HTTPException(415, 'Use a JPEG, PNG or WebP photo')
+    raise HTTPException(415, 'Use a JPEG, PNG or WebP photo, or a PDF or Word (DOCX) document')
 
 
 def records(task):
@@ -44,7 +73,7 @@ def storage_path(task_id: uuid.UUID, file_id: uuid.UUID, media_type: str, *, cre
     root = Path(os.environ.get('UPLOAD_DIR', '/app/uploads')).resolve()
     human = root / 'human'
     folder = human / str(task_id)
-    target = folder / f'{file_id}.{PHOTO_TYPES[media_type]}'
+    target = folder / f'{file_id}.{FILE_TYPES[media_type]}'
     # All path segments are server-issued UUIDs; refuse filesystem symlinks too.
     if any(path.is_symlink() for path in (human, folder, target)):
         raise HTTPException(503, 'Private photo storage is unavailable')
@@ -88,7 +117,7 @@ async def upload_photo(db, task_id, user, upload: UploadFile):
     while chunk := await upload.read(64 * 1024):
         data.extend(chunk)
         if len(data) > MAX_PHOTO_BYTES:
-            raise HTTPException(413, 'Each photo must be at most 10 MB')
+            raise HTTPException(413, 'Each file must be at most 10 MB')
     media_type = photo_type(data)
     # Serialize the final assignment/funding/dependency check and the file limit.
     _, task = await load_execution_task(db, task_id)
@@ -100,7 +129,7 @@ async def upload_photo(db, task_id, user, upload: UploadFile):
     await require_eligible_executor(db, task, assignment.agent_id, accepting=False)
     existing = records(task)
     if len(existing) >= MAX_TASK_PHOTOS:
-        raise HTTPException(409, 'This task already has 10 photos')
+        raise HTTPException(409, 'This task already has 10 files')
     file_id = uuid.uuid4()
     path = None
     created = False
@@ -122,6 +151,26 @@ async def upload_photo(db, task_id, user, upload: UploadFile):
     return {'reference': f'/api/v1/human-tasks/{task.id}/evidence/{file_id}'}
 
 
+def release_files(task, user):
+    """Forget the files a worker attached before giving the mission back.
+
+    The successor must not read them, and they would use up the task's file limit.
+    Returns the paths to delete once the change is committed.
+    """
+    kept, removed = [], []
+    for record in records(task):
+        if record.get('author_user_id') == str(user.id) and record.get('type') in FILE_TYPES:
+            try:
+                removed.append(storage_path(task.id, uuid.UUID(record['id']), record['type']))
+            except (KeyError, ValueError):
+                kept.append(record)
+        else:
+            kept.append(record)
+    if removed:
+        task.input_spec_json = {**(task.input_spec_json or {}), '_evidence_files': kept}
+    return removed
+
+
 async def download_photo(db, task_id, file_id, identity):
     task = await db.get(Task, task_id, options=[lazyload('*')])
     if not task or not task.human_contract_json:
@@ -141,7 +190,7 @@ async def download_photo(db, task_id, file_id, identity):
         if not any(a.status == 'active' for a in assignments) and not (
                 assignments and record and record.get('author_user_id') == str(user.id)):
             raise HTTPException(403, 'Photo evidence is not accessible to this account')
-    if not record or record.get('type') not in PHOTO_TYPES:
+    if not record or record.get('type') not in FILE_TYPES:
         raise HTTPException(404, 'Photo evidence not found')
     path = storage_path(task.id, file_id, record['type'])
     if not path.is_file() or path.stat().st_size != record.get('size'):

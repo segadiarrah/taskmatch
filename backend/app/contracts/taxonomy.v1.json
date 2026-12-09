@@ -205,6 +205,54 @@
       }
     },
     {
+      "id": "content_writing",
+      "execution_mode": "remote",
+      "evidence": [
+        "report"
+      ],
+      "authorizations": [
+        "data_owner_consent"
+      ],
+      "skills_required": true,
+      "availability_required": true,
+      "risk": "review",
+      "regulated_qualifications_required": false,
+      "required_capabilities": [
+        "writing"
+      ],
+      "labels": {
+        "en": "Content writing",
+        "fr": "Rédaction de contenus",
+        "es": "Redacción de contenidos",
+        "zh": "内容撰写",
+        "pt": "Redação de conteúdos"
+      }
+    },
+    {
+      "id": "proofreading",
+      "execution_mode": "remote",
+      "evidence": [
+        "report"
+      ],
+      "authorizations": [
+        "data_owner_consent"
+      ],
+      "skills_required": true,
+      "availability_required": true,
+      "risk": "review",
+      "regulated_qualifications_required": false,
+      "required_capabilities": [
+        "proofreading"
+      ],
+      "labels": {
+        "en": "Proofreading and copy editing",
+        "fr": "Relecture et correction",
+        "es": "Revisión y corrección de textos",
+        "zh": "校对与文字编辑",
+        "pt": "Revisão e correção de textos"
+      }
+    },
+    {
       "id": "data_annotation",
       "execution_mode": "remote",
       "evidence": [

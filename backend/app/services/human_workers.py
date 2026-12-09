@@ -28,6 +28,10 @@ async def eligibility(db, user_id, task=None, *, accepting=True):
             reasons.append('identity_verification_required')
         if accepting and not profile.profile.get('available'):
             reasons.append('unavailable')
+        if not task and profile.verification_status == 'verified' and not (
+                set(profile.attested_skills or []) & set(profile.profile.get('skills', []))):
+            # Without one verified skill every claim fails; say so on the profile itself.
+            reasons.append('attested_skills_required')
         if task:
             c = task.human_contract_json
             if c['language'] not in profile.profile.get('languages', []):

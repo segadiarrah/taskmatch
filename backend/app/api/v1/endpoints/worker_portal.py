@@ -4,12 +4,13 @@ from decimal import Decimal
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import DateTime, func, select, true
+from sqlalchemy import DateTime, bindparam, cast, func, or_, select, true
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import lazyload
 
 from app.core.database import get_db
 from app.core.deps import get_current_active_user, require_role
-from app.models import Agent, Assignment, Job, PaymentRecord, Task, User
+from app.models import Agent, Assignment, Bid, Job, PaymentRecord, Task, User
 from app.models.human import Delegation, Principal, WorkerProfile
 from app.schemas.agent import AgentCreate, AgentResponse
 from app.services.human_authorization import enabled
@@ -53,8 +54,11 @@ async def missions(view: Literal['request', 'work', 'review'] = 'request',
     if view == 'request':
         query = query.where(Task.job_id.in_(select(Job.id).where(Job.client_user_id == user.id)))
     elif view == 'work':
+        # A mission the worker released is no longer theirs; a cancelled one still is.
         query = query.where(Task.id.in_(select(Assignment.task_id).join(Agent, Agent.id == Assignment.agent_id)
-                                       .where(Agent.developer_user_id == user.id)))
+                                       .outerjoin(Bid, Bid.id == Assignment.bid_id)
+                                       .where(Agent.developer_user_id == user.id,
+                                              or_(Bid.id.is_(None), Bid.status != 'withdrawn'))))
     else:
         if user.role != 'admin':
             raise HTTPException(403, 'Independent administrator review required')
@@ -145,6 +149,13 @@ async def opportunities(skip: int = Query(0, ge=0), limit: int = Query(12, ge=1,
         Task.status == 'open_for_bids', task_visibility(user),
         Task.job_id.in_(select(Job.id).where(Job.client_user_id != user.id)),
         Task.human_contract_json['deadline'].as_string().cast(DateTime(timezone=True)) > datetime.now(timezone.utc))
+    profile = await db.get(WorkerProfile, user.id)
+    if profile and profile.profile:
+        # Only missions this worker could take: one of their languages, skills they declared.
+        query = query.where(
+            Task.human_contract_json['language'].as_string().in_(profile.profile.get('languages') or ['']),
+            cast(Task.human_contract_json, JSONB)['required_capabilities'].contained_by(
+                bindparam('worker_skills', profile.profile.get('skills') or [], type_=JSONB)))
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await db.scalars(query.order_by(Task.created_at, Task.id).offset(skip).limit(limit))).all()
     return {'items': [{'task_id': str(t.id), 'title': t.title, 'objective': t.description,
@@ -152,5 +163,6 @@ async def opportunities(skip: int = Query(0, ge=0), limit: int = Query(12, ge=1,
                        'execution_mode': t.human_contract_json['execution_mode'],
                        'expected_duration': t.human_contract_json['expected_duration'],
                        'worker_amount_minor': int(t.budget * 100), 'currency': 'EUR',
-                       'deadline': t.human_contract_json['deadline']} for t in rows],
+                       'deadline': t.human_contract_json['deadline'],
+                       'evidence_requirements': t.human_contract_json['evidence_requirements']} for t in rows],
             'total': total, 'skip': skip, 'limit': limit}

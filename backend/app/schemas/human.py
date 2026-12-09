@@ -75,7 +75,8 @@ class HumanTaskContract(StrictModel):
 
 class PrincipalCreate(StrictModel):
     kind: Literal['individual', 'organization']
-    display_name: str = Field(min_length=2, max_length=256)
+    # Registration accepts a one-character account name; the principal reuses it.
+    display_name: str = Field(min_length=1, max_length=256)
 
 
 class DelegationCreate(StrictModel):
@@ -130,6 +131,13 @@ class WorkerVerification(StrictModel):
     verification_status: Literal['verified', 'rejected', 'pending']
     attested_skills: list[str] = Field(default_factory=list, max_length=30)
     notes: str = Field(min_length=5, max_length=2000)
+
+    @model_validator(mode='after')
+    def verified_skills(self):
+        # A verified profile without a verified skill can never claim a mission.
+        if self.verification_status == 'verified' and not self.attested_skills:
+            raise ValueError('Select at least one verified skill')
+        return self
 
 
 class HumanResult(StrictModel):

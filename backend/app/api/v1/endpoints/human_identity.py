@@ -10,12 +10,14 @@ from app.core.database import get_db
 from app.core.deps import get_current_active_user, require_role
 from app.core.security import create_access_token
 from app.middleware.audit import log_audit
-from app.models import Agent, User
+from app.models import Agent, AuditLog, User
+from app.models.billing import StripeConnectAccount
 from app.models.human import Principal, Delegation, WorkerProfile
 from app.schemas.human import PrincipalCreate, DelegationCreate, WorkerUpdate, WorkerVerification
 from app.services.human_authorization import enabled, owned_principal
 from app.services.human_tasks import CATEGORIES
 from app.services.human_workers import eligibility
+from app.services.operator_alerts import queue_operator_alert
 
 router = APIRouter(dependencies=[Depends(enabled)])
 
@@ -71,18 +73,61 @@ async def revoke(principal_id: uuid.UUID, delegation_id: uuid.UUID,
     return {'status':'revoked'}
 
 
+REVIEW_URL = 'https://taskmatch.ai/human-tasks?view=review'
+
+
+async def verification_note(db, p):
+    """The reviewer's note is shown to the worker only when it asks for changes."""
+    if p.verification_status != 'rejected':
+        return None
+    entry = await db.scalar(select(AuditLog).where(
+        AuditLog.action == 'worker.verified', AuditLog.entity_type == 'worker',
+        AuditLog.entity_id == str(p.user_id)).order_by(AuditLog.created_at.desc()).limit(1))
+    payload = entry.payload_json if entry else None
+    if not payload or payload.get('verification_status') != 'rejected':
+        return None
+    return payload.get('notes') or None
+
+
 async def worker_view(db, p):
     if not p:
         return None
     reasons = await eligibility(db, p.user_id)
+    account = await db.get(StripeConnectAccount, p.user_id)
     return {**p.profile, 'user_id':str(p.user_id), 'agent_id':str(p.agent_id),
             'verification_status':p.verification_status, 'attested_skills':p.attested_skills,
+            'verification_note': await verification_note(db, p),
+            # Refreshing payouts only means something once an account exists.
+            'payout_account': bool(account and account.account_id),
             'data_consent':p.data_consent, 'payment_eligible':not reasons, 'eligibility_reasons':reasons}
 
 
 @router.get('/workers/me')
 async def get_worker(user=Depends(get_current_active_user), db=Depends(get_db, scope="function")):
     return await worker_view(db, await db.get(WorkerProfile, user.id))
+
+
+@router.get('/workers/me/defaults')
+async def worker_defaults(user=Depends(get_current_active_user), db=Depends(get_db, scope="function")):
+    """What the person already told us at sign-up, to prefill a first profile."""
+    account = await db.get(User, user.id, options=[lazyload('*')])
+    context = (account.registration_attribution or {}) if account else {}
+    country = context.get('country')
+    language = context.get('language')
+    return {'country': country if isinstance(country, str) and len(country) == 2 else None,
+            'language': language if isinstance(language, str) else None}
+
+
+async def announce_pending_review(db):
+    """Tell the operator, once a day and without any personal data, that a profile waits."""
+    day = datetime.now(timezone.utc).date().isoformat()
+    await queue_operator_alert(db, 'worker-profile-review:' + day, 'Un profil de prestataire attend sa vérification', [
+        'Un prestataire a enregistré ou modifié son profil et attend une vérification manuelle.',
+        'Tant que le profil n’est pas vérifié, il ne peut accepter aucune mission.',
+        f'À faire : ouvrir {REVIEW_URL}, section « Profils des travailleurs », cocher les compétences '
+        'vérifiées puis cliquer sur « Vérifier le profil », ou « Demander des compléments » avec une note '
+        'qui explique au prestataire ce qu’il doit modifier (il la lit sur son profil).',
+    ])
 
 
 @router.put('/workers/me')
@@ -106,11 +151,16 @@ async def save_worker(body: WorkerUpdate, user=Depends(get_current_active_user),
     if old and old.get('country') != body.country:
         p.verification_status = 'pending'
         p.attested_skills = []
+    elif p.verification_status == 'rejected':
+        # Saving after a request for changes is the worker's answer: review it again.
+        p.verification_status = 'pending'
     p.profile = body.model_dump(exclude={'data_consent'})
     p.data_consent = body.data_consent
     await db.flush()
     await log_audit(db, actor_type='user', actor_id=str(user.id), action='worker.profile_updated',
                     entity_type='worker', entity_id=str(user.id), payload={'consent':p.data_consent})
+    if (p.verification_status or 'pending') == 'pending':
+        await announce_pending_review(db)
     return await worker_view(db, p)
 
 
@@ -122,6 +172,9 @@ async def verify_worker(user_id: uuid.UUID, body: WorkerVerification,
     p = await db.scalar(select(WorkerProfile).where(WorkerProfile.user_id == user_id).with_for_update())
     if not p:
         raise HTTPException(404, 'Worker profile not found')
+    declared = set((p.profile or {}).get('skills', []))
+    if not set(body.attested_skills).issubset(declared):
+        raise HTTPException(422, 'Verified skills must be among the skills the worker declared')
     p.verification_status = body.verification_status
     p.attested_skills = body.attested_skills
     await log_audit(db, actor_type='user', actor_id=str(user.id), action='worker.verified',
