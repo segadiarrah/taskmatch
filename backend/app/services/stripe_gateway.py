@@ -20,7 +20,11 @@ SUPPORTED_CURRENCIES = frozenset({"USD", "EUR", "GBP"})
 
 
 class StripeGatewayError(Exception):
-    """Safe public error; never includes request data, keys or Stripe response text."""
+    """Safe public error; its text never includes request data, keys or Stripe response text.
+
+    ``provider_*`` hold Stripe's own classification of a refusal. They exist so
+    an operator can be told why a request failed; never return them to a client.
+    """
 
     def __init__(
         self,
@@ -28,10 +32,38 @@ class StripeGatewayError(Exception):
         *,
         status_code: int = 502,
         retryable: bool = False,
+        provider_type: str | None = None,
+        provider_code: str | None = None,
+        provider_message: str | None = None,
     ) -> None:
         super().__init__(message)
         self.status_code = status_code
         self.retryable = retryable
+        self.provider_type = provider_type
+        self.provider_code = provider_code
+        self.provider_message = provider_message
+
+
+def _provider_error(response: httpx.Response) -> dict[str, str | None]:
+    """Extract Stripe's error classification, with anything key-shaped removed."""
+    try:
+        error = response.json().get("error")
+    except (ValueError, AttributeError):
+        return {}
+    if not isinstance(error, dict):
+        return {}
+
+    def text(key: str, limit: int) -> str | None:
+        value = error.get(key)
+        if not isinstance(value, str):
+            return None
+        return re.sub(r"\b(?:sk|rk|pk|whsec)_[A-Za-z0-9_*]+", "[redacted]", value)[:limit]
+
+    return {
+        "provider_type": text("type", 80),
+        "provider_code": text("code", 80),
+        "provider_message": text("message", 300),
+    }
 
 
 class StripeSignatureError(StripeGatewayError):
@@ -163,7 +195,11 @@ class StripeGateway:
                     if retryable and attempt + 1 < attempts:
                         await asyncio.sleep(self._retry_delay * (2**attempt))
                         continue
-                    raise StripeGatewayError(status_code=response.status_code, retryable=retryable)
+                    raise StripeGatewayError(
+                        status_code=response.status_code,
+                        retryable=retryable,
+                        **_provider_error(response),
+                    )
                 try:
                     result = response.json()
                     if not isinstance(result, dict):

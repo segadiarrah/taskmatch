@@ -80,6 +80,12 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
         message["List-Unsubscribe"] = f"<mailto:{settings.CONTACT_TO}?subject=unsubscribe>"
         message.set_content(payload["message"] + "\n\nTaskMatch.ai | " + str(settings.CONTACT_TO)
                             + "\n" + OPT_OUT.get(payload.get("language"), OPT_OUT["en"]))
+    elif kind == "alert":
+        message["To"] = _address(settings.CONTACT_TO)
+        message["Subject"] = "[TaskMatch] " + payload["subject"]
+        message.set_content("\n\n".join(payload["lines"]) + "\n")
+        message.add_alternative('<html lang="fr"><body>' + "".join(f"<p>{escape(line)}</p>" for line in payload["lines"])
+                                + "</body></html>", subtype="html")
     elif kind == "contact":
         message["To"] = _address(settings.CONTACT_TO)
         message["Subject"] = "[TaskMatch] Contact"
@@ -92,7 +98,7 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
 
 
 def check_transport(kind: str) -> str:
-    operator_only = (kind in {"contact", "signup"} and settings.TASKMATCH_OPERATOR_FROM
+    operator_only = (kind in {"contact", "signup", "alert"} and settings.TASKMATCH_OPERATOR_FROM
                      and settings.CONTACT_TO == SIGNUP_TO)
     if settings.TASKMATCH_MAIL_ENABLED and _address(settings.SMTP_FROM).domain.lower() == "taskmatch.ai":
         sender = settings.SMTP_FROM

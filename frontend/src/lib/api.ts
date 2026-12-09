@@ -1,4 +1,4 @@
-import { localizeApiError, networkError } from "@/lib/api-error-copy";
+import { fieldLabel, localizeApiError, localizeValidationIssue, networkError } from "@/lib/api-error-copy";
 import { currentLocale } from "@/lib/locales";
 
 // Call sites supply the version segment themselves (`/v1/jobs/...`), so this
@@ -6,15 +6,19 @@ import { currentLocale } from "@/lib/locales";
 // through to the backend, which mounts its routes under settings.API_V1_PREFIX.
 export const API_BASE_URL = (process.env.NEXT_PUBLIC_API_URL ?? "/api").replace(/\/$/, "");
 
-export function apiErrorMessage(body: unknown, fallback: string): string {
+export function apiErrorMessage(body: unknown, fallback: string, status?: number): string {
   if (!body || typeof body !== "object" || !("detail" in body)) return fallback;
   const detail = (body as { detail: unknown }).detail;
-  if (typeof detail === "string") return localizeApiError(detail, currentLocale());
+  const locale = currentLocale();
+  if (typeof detail === "string") return localizeApiError(detail, locale, status);
   if (Array.isArray(detail)) {
     return detail.map((issue) => {
-      const field = Array.isArray(issue.loc) ? issue.loc.filter((part: unknown) => part !== "body").join(".") : "";
-      return `${field ? `${field}: ` : ""}${localizeApiError(issue.msg || fallback, currentLocale())}`;
-    }).join("; ");
+      const parts = Array.isArray(issue?.loc) ? issue.loc.filter((part: unknown) => part !== "body" && part !== "query") : [];
+      // "languages.0" names the list, not its first entry, to the person filling the form.
+      const field = parts.filter((part: unknown) => typeof part === "string").map((part: string) => fieldLabel(part, locale)).join(" · ");
+      const message = issue && typeof issue === "object" ? localizeValidationIssue(issue, locale) : fallback;
+      return `${field ? `${field}${locale === "fr" ? " : " : ": "}` : ""}${message}`;
+    }).join(" ");
   }
   return fallback;
 }
@@ -82,7 +86,7 @@ async function request<T>(
       errorBody = undefined;
     }
 
-    const detail = apiErrorMessage(errorBody, localizeApiError(`Request failed: ${response.status}`, currentLocale()));
+    const detail = apiErrorMessage(errorBody, localizeApiError(`Request failed: ${response.status}`, currentLocale()), response.status);
 
     throw new ApiError(detail, response.status, errorBody);
   }

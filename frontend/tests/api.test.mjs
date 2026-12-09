@@ -1,17 +1,8 @@
 import { test, beforeEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import ts from "typescript";
+import { loadSource } from "./load-ts.mjs";
 
-const code = ts.transpileModule(readFileSync(new URL("../src/lib/api.ts", import.meta.url), "utf8"), {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 },
-}).outputText;
-const dependencyUrl = path => {
-  const output = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2020 } }).outputText;
-  return `data:text/javascript;base64,${Buffer.from(output).toString("base64")}`;
-};
-const bundled = code.replaceAll('"@/lib/api-error-copy"', JSON.stringify(dependencyUrl("../src/lib/api-error-copy.ts"))).replaceAll('"@/lib/locales"', JSON.stringify(dependencyUrl("../src/lib/locales.ts")));
-const api = await import(`data:text/javascript;base64,${Buffer.from(bundled).toString("base64")}`);
+const api = await loadSource("lib/api.ts");
 
 beforeEach(() => {
   const storage = new Map([["auth_token", "test-token"]]);
@@ -36,7 +27,7 @@ test("custom Headers preserve authorization and JSON content type", async () => 
 
 test("validation errors identify the field instead of displaying object Object", async () => {
   globalThis.fetch = async () => Response.json({ detail: [{ loc: ["body", "password"], msg: "String should have at least 8 characters" }] }, { status: 422 });
-  await assert.rejects(api.apiPost("/v1/auth/register", {}), /password: String should have at least 8 characters/);
+  await assert.rejects(api.apiPost("/v1/auth/register", {}), /Password: String should have at least 8 characters/);
 });
 
 test("network and server failures preserve the session", async () => {

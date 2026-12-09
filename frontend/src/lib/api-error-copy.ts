@@ -1,4 +1,5 @@
 import type { Locale } from "@/lib/locales";
+import { fieldLabels, serverMessages } from "@/lib/api-errors";
 
 const copy = {
   "en": {
@@ -38,7 +39,21 @@ const copy = {
     "deadline": "The mission deadline has passed. Create a new mission with a future deadline.",
     "worker": "Create and verify a worker profile before accepting paid work.",
     "evidence": "Provide all the required evidence before submitting.",
-    "identity": "Independent identity verification is required."
+    "identity": "Independent identity verification is required.",
+    "refused": "This action could not be completed.",
+    "detail": "{summary} Detail: {detail}",
+    "minItemsOne": "Select at least one option.",
+    "minItems": "Select at least {count} options.",
+    "maxItems": "Select at most {count} options.",
+    "greater": "Enter a value greater than {count}.",
+    "greaterEqual": "Enter a value of at least {count}.",
+    "less": "Enter a value below {count}.",
+    "lessEqual": "Enter a value of at most {count}.",
+    "date": "Enter a valid date.",
+    "choice": "Choose one of the listed options.",
+    "format": "This value is not in the expected format.",
+    "url": "Enter a web address that starts with https://.",
+    "unexpected": "This field is not accepted."
   },
   "fr": {
     "payment_mode": "Ce paiement a été créé dans un autre mode de paiement.",
@@ -77,7 +92,21 @@ const copy = {
     "deadline": "L’échéance de la mission est dépassée. Créez une mission avec une nouvelle échéance.",
     "worker": "Créez et faites vérifier un profil intervenant avant d’accepter une mission rémunérée.",
     "evidence": "Fournissez toutes les preuves requises avant de soumettre le résultat.",
-    "identity": "Une vérification d’identité indépendante est requise."
+    "identity": "Une vérification d’identité indépendante est requise.",
+    "refused": "Cette action n’a pas pu être effectuée.",
+    "detail": "{summary} Détail : {detail}",
+    "minItemsOne": "Sélectionnez au moins une option.",
+    "minItems": "Sélectionnez au moins {count} options.",
+    "maxItems": "Sélectionnez au plus {count} options.",
+    "greater": "Saisissez une valeur supérieure à {count}.",
+    "greaterEqual": "Saisissez une valeur d’au moins {count}.",
+    "less": "Saisissez une valeur inférieure à {count}.",
+    "lessEqual": "Saisissez une valeur d’au plus {count}.",
+    "date": "Saisissez une date valide.",
+    "choice": "Choisissez l’une des options proposées.",
+    "format": "Le format de cette valeur n’est pas reconnu.",
+    "url": "Saisissez une adresse web commençant par https://.",
+    "unexpected": "Ce champ n’est pas accepté."
   },
   "es": {
     "payment_mode": "Este pago se creó en un modo de pago diferente.",
@@ -116,7 +145,21 @@ const copy = {
     "deadline": "El plazo de la misión ha vencido. Crea una misión con un plazo futuro.",
     "worker": "Crea y verifica un perfil de trabajador antes de aceptar trabajo remunerado.",
     "evidence": "Aporta todas las pruebas necesarias antes de enviar el resultado.",
-    "identity": "Se necesita una verificación de identidad independiente."
+    "identity": "Se necesita una verificación de identidad independiente.",
+    "refused": "No se ha podido realizar esta acción.",
+    "detail": "{summary} Detalle: {detail}",
+    "minItemsOne": "Selecciona al menos una opción.",
+    "minItems": "Selecciona al menos {count} opciones.",
+    "maxItems": "Selecciona como máximo {count} opciones.",
+    "greater": "Introduce un valor superior a {count}.",
+    "greaterEqual": "Introduce un valor de al menos {count}.",
+    "less": "Introduce un valor inferior a {count}.",
+    "lessEqual": "Introduce un valor de como máximo {count}.",
+    "date": "Introduce una fecha válida.",
+    "choice": "Elige una de las opciones disponibles.",
+    "format": "El formato de este valor no es válido.",
+    "url": "Introduce una dirección web que empiece por https://.",
+    "unexpected": "Este campo no se admite."
   },
   "zh": {
     "payment_mode": "此付款是在另一种支付模式下创建的。",
@@ -155,7 +198,21 @@ const copy = {
     "deadline": "任务已过期，请创建截止日期在未来的新任务。",
     "worker": "接受有偿任务前，请创建工作人员资料并完成验证。",
     "evidence": "提交前请提供所有必需的证据。",
-    "identity": "需要独立身份验证。"
+    "identity": "需要独立身份验证。",
+    "refused": "无法完成此操作。",
+    "detail": "{summary}详情：{detail}",
+    "minItemsOne": "请至少选择一项。",
+    "minItems": "请至少选择 {count} 项。",
+    "maxItems": "最多可选择 {count} 项。",
+    "greater": "请输入大于 {count} 的数值。",
+    "greaterEqual": "请输入不小于 {count} 的数值。",
+    "less": "请输入小于 {count} 的数值。",
+    "lessEqual": "请输入不大于 {count} 的数值。",
+    "date": "请输入有效的日期。",
+    "choice": "请从给出的选项中选择。",
+    "format": "此值的格式不正确。",
+    "url": "请输入以 https:// 开头的网址。",
+    "unexpected": "不接受此字段。"
   },
   "pt": {
     "payment_mode": "Este pagamento foi criado noutro modo de pagamento.",
@@ -194,7 +251,21 @@ const copy = {
     "deadline": "O prazo da missão terminou. Crie uma nova missão com um prazo futuro.",
     "worker": "Crie um perfil profissional e conclua sua verificação antes de aceitar trabalho remunerado.",
     "evidence": "Forneça todas as comprovações necessárias antes de enviar.",
-    "identity": "É necessária uma verificação independente de identidade."
+    "identity": "É necessária uma verificação independente de identidade.",
+    "refused": "Não foi possível realizar esta ação.",
+    "detail": "{summary} Detalhe: {detail}",
+    "minItemsOne": "Selecione pelo menos uma opção.",
+    "minItems": "Selecione pelo menos {count} opções.",
+    "maxItems": "Selecione no máximo {count} opções.",
+    "greater": "Informe um valor superior a {count}.",
+    "greaterEqual": "Informe um valor de pelo menos {count}.",
+    "less": "Informe um valor inferior a {count}.",
+    "lessEqual": "Informe um valor de no máximo {count}.",
+    "date": "Informe uma data válida.",
+    "choice": "Escolha uma das opções disponíveis.",
+    "format": "O formato deste valor não é válido.",
+    "url": "Informe um endereço web que comece com https://.",
+    "unexpected": "Este campo não é aceito."
   }
 } satisfies Record<Locale, Record<string, string>>;
 
@@ -253,25 +324,91 @@ export function knownPayoutError(message: string, locale: Locale): string | unde
   return message === settlementCurrencyError.en ? settlementCurrencyError[locale] : undefined;
 }
 
-/** The original server body stays on ApiError for diagnostics; visible prose is localized. */
-export function localizeApiError(message: string, locale: Locale): string {
-  if (locale === "en") return message;
+type ServerIssue = { type?: unknown; msg?: unknown; ctx?: unknown };
+
+/** A sentence the server sends in English: the one in the table, or none. */
+function knownSentence(message: string, locale: Exclude<Locale, "en">): string | undefined {
+  const c = copy[locale];
+  const sentence = message.replace(/^Value error, /, "").replace(/\.$/, "");
+  const code = messageCodes[sentence];
+  if (code) return c[code];
+  const translated = serverMessages[sentence]?.[locale];
+  if (translated) return translated;
+  const count = (pattern: RegExp, key: keyof typeof copy.en) => {
+    const found = pattern.exec(sentence);
+    return found ? c[key].replace("{count}", found[1]) : undefined;
+  };
+  return count(/^String should have at least (\d+) characters?$/, "minimum")
+    ?? count(/^String should have at most (\d+) characters?$/, "maximum")
+    ?? (/^List should have at least 1 item/.test(sentence) ? c.minItemsOne : undefined)
+    ?? count(/^List should have at least (\d+) items?/, "minItems")
+    ?? count(/^List should have at most (\d+) items?/, "maxItems")
+    ?? count(/^Input should be greater than or equal to (-?[\d.]+)$/, "greaterEqual")
+    ?? count(/^Input should be greater than (-?[\d.]+)$/, "greater")
+    ?? count(/^Input should be less than or equal to (-?[\d.]+)$/, "lessEqual")
+    ?? count(/^Input should be less than (-?[\d.]+)$/, "less")
+    ?? (/^value is not a valid email address/i.test(sentence) ? c.email : undefined)
+    ?? (/^Input should be a valid (?:date|datetime|time)/.test(sentence) ? c.date : undefined)
+    ?? (/^Input should be (?:'|"|a valid (?:enumeration|literal))/.test(sentence) ? c.choice : undefined)
+    ?? (/^(?:Input should be a valid URL|URL scheme should be)/.test(sentence) ? c.url : undefined)
+    ?? (/^String should match pattern/.test(sentence) ? c.format : undefined)
+    ?? (/^Extra inputs are not permitted$/.test(sentence) ? c.unexpected : undefined);
+}
+
+/**
+ * The original server body stays on ApiError for diagnostics; visible prose is localized.
+ *
+ * A sentence without a translation is never replaced by "try again": a refusal
+ * that will repeat identically is shown as a refusal, with the server's own
+ * reason, so the person can act on it.
+ */
+export function localizeApiError(message: string, locale: Locale, status?: number): string {
+  if (locale === "en") return message.replace(/^Value error, /, "");
   const payoutError = knownPayoutError(message, locale);
   if (payoutError) return payoutError;
   const c = copy[locale];
-  const code = messageCodes[message.replace(/\.$/, "")];
-  if (code) return c[code];
-  const minimum = /^String should have at least (\d+) characters?$/.exec(message);
-  if (minimum) return c.minimum.replace("{count}", minimum[1]);
-  const maximum = /^String should have at most (\d+) characters?$/.exec(message);
-  if (maximum) return c.maximum.replace("{count}", maximum[1]);
-  if (/^value is not a valid email address/i.test(message)) return c.email;
+  const known = knownSentence(message, locale);
+  if (known) return known;
   const request = /^Request failed: (\d+)$/.exec(message);
-  if (request) {
-    const status = Number(request[1]);
-    return status === 401 ? c.auth : status === 403 ? c.forbidden : status === 404 ? c.missing : status === 409 ? c.conflict : status === 422 ? c.invalid : status >= 500 ? c.unavailable : c.request;
-  }
-  return c.request;
+  const code = request ? Number(request[1]) : status;
+  const summary = code === 401 ? c.auth : code === 403 ? c.forbidden : code === 404 ? c.missing : code === 409 ? c.conflict
+    : code === 422 ? c.invalid : code !== undefined && code >= 500 ? c.unavailable : code !== undefined && code >= 400 ? c.refused : c.request;
+  if (request || !message.trim() || (code !== undefined && code >= 500)) return summary;
+  const refusal = code === undefined || code === 409 || code === 422 ? c.refused : summary;
+  return c.detail.replace("{summary}", refusal).replace("{detail}", message.replace(/^Value error, /, ""));
+}
+
+/** One validation issue of a 422 body, preferring the machine-readable type over the English text. */
+export function localizeValidationIssue(issue: ServerIssue, locale: Locale): string {
+  const message = typeof issue.msg === "string" ? issue.msg : "";
+  if (locale === "en") return message.replace(/^Value error, /, "") || copy.en.invalid;
+  const c = copy[locale];
+  const ctx = issue.ctx && typeof issue.ctx === "object" ? issue.ctx as Record<string, unknown> : {};
+  const count = (key: keyof typeof copy.en, value: unknown) =>
+    typeof value === "number" || typeof value === "string" ? c[key].replace("{count}", String(value)) : undefined;
+  const byType: Record<string, string | undefined> = {
+    missing: c.required,
+    string_too_short: count("minimum", ctx.min_length),
+    string_too_long: count("maximum", ctx.max_length),
+    too_short: ctx.min_length === 1 ? c.minItemsOne : count("minItems", ctx.min_length),
+    too_long: count("maxItems", ctx.max_length),
+    greater_than: count("greater", ctx.gt),
+    greater_than_equal: count("greaterEqual", ctx.ge),
+    less_than: count("less", ctx.lt),
+    less_than_equal: count("lessEqual", ctx.le),
+    int_parsing: c.number, float_parsing: c.number, decimal_parsing: c.number, int_type: c.number, float_type: c.number,
+    datetime_parsing: c.date, datetime_from_date_parsing: c.date, date_parsing: c.date, date_from_datetime_parsing: c.date,
+    enum: c.choice, literal_error: c.choice, string_pattern_mismatch: c.format,
+    url_parsing: c.url, url_scheme: c.url, extra_forbidden: c.unexpected,
+  };
+  const typed = typeof issue.type === "string" ? byType[issue.type] : undefined;
+  return (message && knownSentence(message, locale)) ?? typed
+    ?? (message ? c.detail.replace("{summary}", c.format).replace("{detail}", message.replace(/^Value error, /, "")) : c.invalid);
+}
+
+/** The label a form shows for a request field, when one is known. */
+export function fieldLabel(field: string, locale: Locale): string {
+  return fieldLabels[field]?.[locale] ?? field;
 }
 
 export function networkError(locale: Locale): string { return copy[locale].network; }

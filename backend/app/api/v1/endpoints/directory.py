@@ -1,10 +1,12 @@
 """Opt-in directory. Only an executor's owner may publish or withdraw their card."""
 import re
+import unicodedata
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic_core import PydanticCustomError
 from sqlalchemy import or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import lazyload
@@ -23,6 +25,46 @@ Language = Literal["en", "fr", "es", "pt", "zh"]
 EXCLUDED_ORIGINS = ("test", "seed", "demo", "admin")
 
 
+# Public cards never carry direct contact details: clients reach an executor
+# through TaskMatch. Each refusal has its own error type so the form can name
+# the field and the reason. frontend/src/lib/directory-validation.ts mirrors
+# these rules; change both together.
+EMAIL = re.compile(r"[^\s@]+@[^\s@]+\.[^\s@]+|\S@\S")
+LINK = re.compile(r"https?://|www\.", re.I)
+YEAR_RANGE = re.compile(r"\b(?:19|20)\d{2}\s*[-/]\s*(?:19|20)\d{2}\b")
+PHONE = re.compile(r"(?:\d[(). +\-]*){8}")
+INVISIBLE = {"Cc", "Cf", "Cs", "Co"}
+
+
+def tidy_public_text(value: str, *, multiline: bool) -> str:
+    """Accept what browsers and word processors really send.
+
+    A description comes from a textarea and keeps its line breaks. Tabs,
+    pasted control characters and repeated spaces are cleaned up instead of
+    refusing the card; typographic spaces (as before « : » in French) stay.
+    """
+    for separator in ("\r\n", "\r", "\u2028", "\u2029"):
+        value = value.replace(separator, "\n")
+    lines = []
+    for line in value.split("\n"):
+        line = "".join(ch for ch in line.replace("\t", " ") if unicodedata.category(ch) not in INVISIBLE)
+        lines.append(re.sub(r" {2,}", " ", line).strip())
+    if multiline:
+        return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
+    return " ".join(line for line in lines if line)
+
+
+def public_text_problem(value: str) -> tuple[str, str] | None:
+    """Return the (error type, English message) that makes text unfit for a public card."""
+    if EMAIL.search(value):
+        return "public_text_email", "Remove the e-mail address from this public text"
+    if LINK.search(value):
+        return "public_text_link", "Remove the link from this public text"
+    if PHONE.search(YEAR_RANGE.sub(" ", value)):
+        return "public_text_phone", "Remove the phone number from this public text"
+    return None
+
+
 class PublicCopy(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True, from_attributes=True)
     display_name: str = Field(min_length=2, max_length=96)
@@ -31,11 +73,17 @@ class PublicCopy(BaseModel):
     country: str | None = Field(default=None, pattern="^[A-Z]{2}$")
     language: Language | None = None
 
+    @field_validator("display_name", "summary", "expertise", mode="before")
+    @classmethod
+    def tidy(cls, value, info):
+        return tidy_public_text(value, multiline=info.field_name == "summary") if isinstance(value, str) else value
+
     @field_validator("display_name", "summary", "expertise")
     @classmethod
     def public_text(cls, value):
-        if (not value.isprintable() or re.search(r"@|https?://|www\.|(?:\d[(). +\-]*){8}", value, re.I)):
-            raise ValueError("Enter public profile text without contact details or links")
+        problem = public_text_problem(value)
+        if problem:
+            raise PydanticCustomError(*problem)
         return value
 
 

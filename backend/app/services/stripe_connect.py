@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from urllib.parse import urlsplit
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -31,10 +31,74 @@ US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW
 )
 
 
+# Client-facing reasons. The web app translates these exact sentences.
+PAYOUTS_NOT_OPEN = "Payout onboarding is not open yet"
+PAYOUT_ACCOUNT_REFUSED = "The payout account request was not accepted"
+# Stripe answered and created nothing: the request itself was refused.
+DEFINITIVE_REFUSALS = frozenset({400, 401, 402, 403, 404})
+
+
 class StripeConnectError(Exception):
     def __init__(self, message: str, status_code: int = 409) -> None:
         super().__init__(message)
         self.status_code = status_code
+
+
+def _creation_key(user_id: uuid.UUID, reserved_at: datetime) -> str:
+    """Idempotency key of one reservation.
+
+    Stripe replays the stored answer of a key for 24 hours, refusals included.
+    Tying the key to the reservation keeps a retry of the same attempt safe,
+    while a new attempt after a refusal is evaluated afresh.
+    """
+    return f"taskmatch:connect-account:{settings.STRIPE_MODE}:{user_id}:{int(reserved_at.timestamp())}"
+
+
+async def _release_refused_reservation(
+    db: AsyncSession, user_id: uuid.UUID, exc: StripeGatewayError
+) -> StripeConnectError:
+    """Stripe refused to create the account: free the attempt and tell the operator."""
+    from app.middleware.audit import log_audit
+    from app.services.operator_alerts import queue_operator_alert
+
+    await db.execute(
+        delete(StripeConnectAccount).where(
+            StripeConnectAccount.user_id == user_id, StripeConnectAccount.account_id.is_(None)
+        )
+    )
+    reason = exc.provider_message or ""
+    not_open = exc.status_code in (401, 403) or "signed up for Connect" in reason
+    await log_audit(
+        db,
+        actor_type="user",
+        actor_id=str(user_id),
+        action="stripe.connect.onboarding_refused",
+        entity_type="stripe_connect_account",
+        entity_id=str(user_id),
+        payload={"status": exc.status_code, "type": exc.provider_type, "code": exc.provider_code},
+    )
+    lines = [
+        "Un prestataire a voulu ouvrir son compte de versement et le prestataire de paiement a refusé la création.",
+        f"Motif renvoyé : {reason or 'non précisé'}",
+        f"Classification : {exc.provider_type or 'inconnue'} / {exc.provider_code or 'sans code'} (HTTP {exc.status_code}).",
+        "Tant que ce refus persiste, les prestataires concernés ne peuvent ni être payés ni accepter de mission.",
+    ]
+    if not_open:
+        lines.append(
+            "À faire : activer Connect sur le compte plateforme (https://dashboard.stripe.com/connect), "
+            "puis prévenir les prestataires qui ont essayé. Le journal d’audit les recense sous "
+            "l’action « stripe.connect.onboarding_refused »."
+        )
+    await queue_operator_alert(
+        db,
+        "connect-onboarding-refused:" + ("not-open" if not_open else str(exc.provider_code)),
+        "Action requise : comptes de versement refusés",
+        lines,
+    )
+    await db.commit()
+    if not_open:
+        return StripeConnectError(PAYOUTS_NOT_OPEN, 503)
+    return StripeConnectError(PAYOUT_ACCOUNT_REFUSED, 422)
 
 
 def connect_enabled() -> bool:
@@ -171,31 +235,36 @@ async def onboarding(db: AsyncSession, user_id: uuid.UUID, country: str | None) 
         raise StripeConnectError("A connected account's country cannot be changed here.")
     account_id = account.account_id
     reserved_country = account.country
+    created = account.created_at
+    if created.tzinfo is None:
+        created = created.replace(tzinfo=UTC)
     if not account_id:
-        created = account.created_at
-        if created.tzinfo is None:
-            created = created.replace(tzinfo=UTC)
         if datetime.now(UTC) - created > timedelta(hours=20):
             raise StripeConnectError(
                 "Account creation requires operator reconciliation before retrying."
             )
     await db.commit()  # Do not hold a database transaction during a Stripe request.
     if not account_id:
-        value = await gateway.request(
-            "POST",
-            "/accounts",
-            data={
-                "country": reserved_country,
-                "controller[stripe_dashboard][type]": "express",
-                "controller[fees][payer]": "application",
-                "controller[losses][payments]": "application",
-                "controller[requirement_collection]": "stripe",
-                "capabilities[transfers][requested]": "true",
-                "metadata[app]": "taskmatch",
-                "metadata[taskmatch_user_id]": str(user_id),
-            },
-            idempotency_key=f"taskmatch:connect-account:{settings.STRIPE_MODE}:{user_id}",
-        )
+        try:
+            value = await gateway.request(
+                "POST",
+                "/accounts",
+                data={
+                    "country": reserved_country,
+                    "controller[stripe_dashboard][type]": "express",
+                    "controller[fees][payer]": "application",
+                    "controller[losses][payments]": "application",
+                    "controller[requirement_collection]": "stripe",
+                    "capabilities[transfers][requested]": "true",
+                    "metadata[app]": "taskmatch",
+                    "metadata[taskmatch_user_id]": str(user_id),
+                },
+                idempotency_key=_creation_key(user_id, created),
+            )
+        except StripeGatewayError as exc:
+            if exc.status_code in DEFINITIVE_REFUSALS:
+                raise await _release_refused_reservation(db, user_id, exc) from None
+            raise
         account = (
             await db.scalars(
                 select(StripeConnectAccount)
