@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useAuth } from "@/lib/auth";
 import { useTranslation } from "@/lib/i18n";
 import { apiGet } from "@/lib/api";
-import { greetingName, parseMyBids, type MyBidOutcome } from "@/lib/developer-api";
+import { bidOpensTask, greetingName, parseMyBids, type MyBidOutcome } from "@/lib/developer-api";
 import { DashboardActions } from "@/components/dashboard/dashboard-actions";
 import { formatCurrency, formatDate, formatStatus } from "@/lib/utils";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -243,12 +243,9 @@ export default function DeveloperDashboardPage() {
             <p className="py-6 text-center text-sm text-muted-foreground">{t("developer.bids.empty")}</p>
           ) : (
             <ul className="space-y-3">
-              {bids.map((bid) => (
-                <li key={bid.id}>
-                  <Link
-                    href={`/developer/tasks/${bid.taskId}`}
-                    className="flex flex-col gap-2 rounded-lg border p-4 transition-colors hover:border-signal-500/30 hover:bg-ink-800/60 sm:flex-row sm:items-center sm:justify-between"
-                  >
+              {bids.map((bid) => {
+                const summary = (
+                  <>
                     <div className="min-w-0">
                       <p className="font-medium text-ink-100 [overflow-wrap:anywhere]">{bid.taskTitle}</p>
                       <p className="mt-1 flex flex-wrap gap-x-4 font-mono text-xs text-muted-foreground">
@@ -260,9 +257,19 @@ export default function DeveloperDashboardPage() {
                       <Gavel className="h-3 w-3" aria-hidden="true" />
                       {t(`developer.bids.status.${bid.status}`)}
                     </Badge>
-                  </Link>
-                </li>
-              ))}
+                  </>
+                );
+                return (
+                  <li key={bid.id}>
+                    {/* A declined bid gives no access to the task: its outcome is all there is to read. */}
+                    {bidOpensTask(bid) ? (
+                      <Link href={`/developer/tasks/${bid.taskId}`} className="flex flex-col gap-2 rounded-lg border p-4 transition-colors hover:border-signal-500/30 hover:bg-ink-800/60 sm:flex-row sm:items-center sm:justify-between">{summary}</Link>
+                    ) : (
+                      <div className="flex flex-col gap-2 rounded-lg border p-4 sm:flex-row sm:items-center sm:justify-between">{summary}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           )}
         </CardContent>

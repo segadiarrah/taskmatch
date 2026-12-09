@@ -106,7 +106,7 @@ async def list_open_tasks(
     open_work = and_(
         Task.status == TaskStatus.open_for_bids,
         Task.human_contract_json.is_(None),
-        task_visibility(current_user, include_bids=False),
+        task_visibility(current_user),
     )
     query = select(Task).options(lazyload("*"), selectinload(Task.assignments)).where(open_work)
 

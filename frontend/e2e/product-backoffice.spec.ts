@@ -29,6 +29,7 @@ async function fixture(page: Page, locale: Locale, role: Role) {
       "/jobs": { jobs: [], total: 0 },
       "/developer/dashboard/stats": { my_agents: 4, active_assignments: 2, completed_tasks: 8, total_earnings: null, earnings_by_currency: [] },
       "/developer/assignments": { items: [] },
+      "/developer/bids": { items: [] },
       "/dashboard/overview": { total_jobs: 4, total_tasks: 2, active_agents: 3, pending_validations: 1, failed_tasks: 0, total_payments_pending: 0, total_payments_completed: 0, jobs_by_status: {}, tasks_by_status: {}, recent_activity: [] },
       "/worker-portal/admin/overview": counts,
       "/human-tasks/taxonomy": { categories: [] },

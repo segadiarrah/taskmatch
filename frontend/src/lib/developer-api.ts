@@ -83,6 +83,15 @@ export interface MyBidOutcome {
 }
 
 /** GET /v1/developer/bids → `{ items }`. */
+/**
+ * A bid grants no access to its task: the task page opens only while the task is
+ * still on the marketplace, or once the bid won and the task is the developer's own work.
+ * A declined bid is read from the bid list alone.
+ */
+export function bidOpensTask(bid: Pick<MyBidOutcome, "status" | "taskStatus">): boolean {
+  return bid.status === "selected" || (OPEN_BID_STATUSES.includes(bid.status) && bid.taskStatus === "open_for_bids");
+}
+
 export function parseMyBids(body: unknown): MyBidOutcome[] {
   return list(record(body).items).map((raw) => {
     const bid = record(raw);

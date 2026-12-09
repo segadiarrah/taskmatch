@@ -57,6 +57,15 @@ test("bid outcomes and review feedback are read from the API keys", () => {
   assert.equal(submission.agentName, "Sales analyst");
 });
 
+test("a declined bid never links to the task it no longer has access to", () => {
+  assert.equal(api.bidOpensTask({ status: "rejected", taskStatus: "assigned" }), false);
+  assert.equal(api.bidOpensTask({ status: "withdrawn", taskStatus: "open_for_bids" }), false);
+  assert.equal(api.bidOpensTask({ status: "submitted", taskStatus: "cancelled" }), false);
+  assert.equal(api.bidOpensTask({ status: "submitted", taskStatus: "open_for_bids" }), true);
+  assert.equal(api.bidOpensTask({ status: "selected", taskStatus: "assigned" }), true);
+  assert.match(read("app/(dashboard)/developer/page.tsx"), /bidOpensTask\(bid\)/);
+});
+
 test("the greeting keeps the whole name as entered", () => {
   assert.equal(api.greetingName("  Ma plume s'en mêle "), "Ma plume s'en mêle");
   assert.equal(api.greetingName("Jean-Baptiste   Diarra"), "Jean-Baptiste Diarra");

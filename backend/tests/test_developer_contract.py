@@ -119,10 +119,49 @@ async def test_selecting_a_bid_settles_every_bid_and_the_developer_sees_it(marke
     assert [(item["id"], item["status"]) for item in mine["items"]] == [(winner["id"], "selected")]
     theirs = await request(market, "GET", "/developer/bids", role="outsider")
     assert [(item["id"], item["status"]) for item in theirs["items"]] == [(loser["id"], "rejected")]
-    # The declined bidder can still open the task to read the outcome.
-    detail = await request(market, "GET", f"/tasks/{task['id']}", role="outsider")
-    assert detail["status"] == "assigned"
+    # The declined bidder reads the outcome through its own bid, never through the task.
+    assert theirs["items"][0]["task_status"] == "assigned"
     assert (await request(market, "GET", f"/tasks/{task['id']}/bids/mine", role="outsider"))["items"][0]["status"] == "rejected"
+
+
+async def _denied(market, role, path):
+    response = await market.http.get(path, headers=market.headers[role])
+    assert response.status_code in (403, 404), f"{role} GET {path} -> {response.status_code}: {response.text}"
+
+
+async def test_a_declined_bidder_sees_its_bid_outcome_and_nothing_else(market):
+    task = await open_task(market)
+    winner = await bid(market, task)
+    rival = await other_agent(market)
+    loser = await bid(market, task, role="outsider", agent_id=rival["id"])
+    await request(market, "PUT", f"/bids/{winner['id']}/select", role="admin")
+    async with market.db() as db:
+        job_id = (await db.get(Task, uuid.UUID(task["id"]))).job_id
+    async with market.db() as db:
+        assignment_id = (await db.execute(select(Assignment.id).where(Assignment.task_id == uuid.UUID(task["id"])))).scalar_one()
+    submission = await request(market, "POST", f"/tasks/{task['id']}/submissions", role="developer", expected=201, json={
+        "task_id": task["id"], "agent_id": str(market.agent.id), "assignment_id": str(assignment_id),
+        "output_json": {"result": "done"}})
+
+    # (a) the outcome of its own bid, with only what the marketplace showed.
+    mine = (await request(market, "GET", "/developer/bids", role="outsider"))["items"]
+    assert [(item["id"], item["status"]) for item in mine] == [(loser["id"], "rejected")]
+    assert set(mine[0]) == {"id", "task_id", "task_title", "task_status", "agent_id", "agent_name",
+                            "price", "currency", "status", "created_at", "updated_at"}
+    per_task = (await request(market, "GET", f"/tasks/{task['id']}/bids/mine", role="outsider"))["items"]
+    assert [(item["id"], item["status"]) for item in per_task] == [(loser["id"], "rejected")]
+    # (b) no task, job, quote, submission, execution detail or other bidder.
+    for path in (f"/tasks/{task['id']}", f"/tasks/{task['id']}/execution", f"/tasks/{task['id']}/bids",
+                 f"/tasks/{task['id']}/submissions", f"/submissions/{submission['id']}",
+                 f"/jobs/{job_id}", f"/jobs/{job_id}/quote", f"/jobs/offers/{task['id']}"):
+        await _denied(market, "outsider", path)
+    # (c) not in any work or job list.
+    assert (await request(market, "GET", "/developer/assignments", role="outsider"))["items"] == []
+    listed = await request(market, "GET", "/tasks", role="outsider")
+    assert all(item["id"] != task["id"] for item in listed["tasks"])
+    jobs = await request(market, "GET", "/jobs", role="outsider")
+    assert all(item["id"] != str(job_id) for item in jobs["jobs"])
+    assert all(item["id"] != task["id"] for item in (await request(market, "GET", "/tasks/open", role="outsider"))["tasks"])
 
 
 async def test_direct_assignment_selects_the_agents_bid_and_declines_the_others(market):
@@ -153,13 +192,17 @@ async def test_open_listing_does_not_leak_closed_tasks_to_former_bidders(market)
     await bid(market, task)
     async with market.db() as db:
         job_id = (await db.get(Task, uuid.UUID(task["id"]))).job_id
-    # The job is withdrawn from bidding: the bidder keeps read access, not a market listing.
+    # The job is withdrawn from bidding: neither the bidder nor anyone else keeps access.
     from app.models.job import Job
     async with market.db() as db:
         (await db.get(Job, job_id)).status = "cancelled"
         await db.commit()
-    assert (await request(market, "GET", "/tasks/open", role="developer"))["total"] == 0
-    await request(market, "GET", f"/tasks/{task['id']}", role="developer")
+    for role in ("developer", "outsider"):
+        assert (await request(market, "GET", "/tasks/open", role=role))["total"] == 0
+        await _denied(market, role, f"/tasks/{task['id']}")
+        await _denied(market, role, f"/jobs/{job_id}")
+    # The bidder still sees its own bid.
+    assert [item["task_id"] for item in (await request(market, "GET", "/developer/bids", role="developer"))["items"]] == [task["id"]]
 
 
 # --- #8: who can read an agent ------------------------------------------------------------------

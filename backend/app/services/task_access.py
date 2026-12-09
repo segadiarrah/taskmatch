@@ -50,7 +50,7 @@ async def load_execution_task(db: AsyncSession, task_id) -> tuple[Job, Task]:
     return job, task
 
 
-def task_visibility(user: User, *, include_open: bool = True, include_bids: bool = True):
+def task_visibility(user: User, *, include_open: bool = True):
     """SQL predicate: owners, administrators, and participating developers."""
     if user.role == "admin":
         return true()
@@ -59,9 +59,6 @@ def task_visibility(user: User, *, include_open: bool = True, include_bids: bool
                           .where(Agent.developer_user_id == user.id))
     if not include_open:
         return or_(owned, assigned)
-    # A developer who bid keeps read access after bidding closes, to see the outcome.
-    bidded = Task.id.in_(select(Bid.task_id).join(Agent, Agent.id == Bid.agent_id)
-                         .where(Agent.developer_user_id == user.id)) if include_bids else false()
     # Clients may also opt in as workers without changing role or account.
     from app.models.human import WorkerProfile
     has_worker = select(WorkerProfile.user_id).where(WorkerProfile.user_id == user.id).exists()
@@ -80,7 +77,9 @@ def task_visibility(user: User, *, include_open: bool = True, include_bids: bool
                 Job.billing_mode == 'stripe', Job.id.in_(select(JobFunding.job_id).where(
                     JobFunding.status == 'paid', JobFunding.refunded_minor == 0,
                     JobFunding.livemode == (settings.STRIPE_MODE == 'live'))))))))
-    return or_(owned, assigned, bidded, allowed_open)
+    # Placing a bid grants no access: a bidder reads the outcome through its own
+    # bids (GET /developer/bids, GET /tasks/{id}/bids/mine), never through the task.
+    return or_(owned, assigned, allowed_open)
 
 
 async def close_bidding(db: AsyncSession, task_id, *, agent_id=None, bid_id=None):
