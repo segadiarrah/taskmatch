@@ -71,7 +71,8 @@ test("progressive physical mission collects location, permissions and evidence o
   ).toBeVisible();
   await page.getByRole("checkbox", { name: "Owner permission" }).check();
   await page.getByRole("button", { name: "Continue", exact: true }).click();
-  await page.getByLabel("Deadline").fill("2026-12-20T12:00");
+  // The form only accepts a deadline at least 24 hours ahead (time for the mission review).
+  await page.getByLabel("Deadline").fill(new Date(Date.now() + 3 * 86400000).toISOString().slice(0, 16));
   await page
     .getByRole("button", { name: "Submit for review", exact: true })
     .click();

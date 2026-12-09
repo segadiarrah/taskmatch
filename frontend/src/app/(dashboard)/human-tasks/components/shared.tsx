@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { CheckCircle2 } from "lucide-react";
 import type { QuotedAmounts } from "@/components/quote-fee-waiver";
 import { apiGet } from "@/lib/api";
-import { humanCopy, requirementCopy } from "@/lib/human-copy";
+import { humanCopy, requirementCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation, type Locale } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 export interface Category {
@@ -31,6 +32,11 @@ export interface Mission {
   evidence_requirements: string[];
   authorizations: string[];
   budget: { amount_minor: number };
+  language?: string;
+  /** What the assigned worker is paid (the budget above includes the platform fee). */
+  worker_amount_minor?: number | null;
+  /** For the requester: the request for changes that reaches 1 closes the mission. */
+  rework_requests_left?: number | null;
   quote?: QuotedAmounts | null;
   actions?: {
     can_submit: boolean;
@@ -39,6 +45,7 @@ export interface Mission {
     can_accept: boolean;
     can_edit_plan?: boolean;
     can_amend?: boolean;
+    can_withdraw?: boolean;
   };
 }
 export interface Worker {
@@ -56,9 +63,65 @@ export interface Worker {
   desired_rate_minor: number;
   payment_eligible: boolean;
   verification_status: string;
+  /** The reviewer's note, present only when changes were requested. */
+  verification_note?: string | null;
+  /** Whether a payout account exists, so its status can be refreshed. */
+  payout_account?: boolean;
   eligibility_reasons: string[];
 }
-export type Action = (action: () => Promise<void>) => Promise<void>;
+/** The outcome of one action, shown next to the control that started it. */
+export type Feedback = { error?: string; notice?: string };
+/**
+ * Runs an action while the workspace is busy. With `report`, the outcome is
+ * given back to the caller, which shows it beside its own button. The action
+ * may return its own confirmation sentence.
+ */
+export type Action = (
+  action: () => Promise<string | void>,
+  report?: (feedback: Feedback) => void,
+) => Promise<void>;
+export function ActionFeedback({
+  feedback,
+  onDismiss,
+}: {
+  feedback: Feedback;
+  onDismiss: () => void;
+}) {
+  const { locale } = useTranslation();
+  const w = workerCopy[locale];
+  const ref = useRef<HTMLDivElement>(null);
+  const shown = feedback.error || feedback.notice;
+  useEffect(() => {
+    // A long form on a phone: bring the outcome into view instead of leaving it off-screen.
+    if (shown) ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [shown]);
+  if (feedback.error)
+    return (
+      <div
+        ref={ref}
+        role="alert"
+        className="space-y-3 rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+      >
+        <p className="whitespace-pre-line">{feedback.error}</p>
+        <Button type="button" variant="outline" size="sm" onClick={onDismiss}>
+          {w.dismiss}
+        </Button>
+      </div>
+    );
+  if (feedback.notice)
+    return (
+      <div ref={ref} role="status" className="flex items-start gap-2 text-sm text-signal-700">
+        <CheckCircle2 size={16} className="mt-0.5 shrink-0" />
+        <p>{feedback.notice}</p>
+      </div>
+    );
+  return null;
+}
+export function useFeedback() {
+  const [feedback, setFeedback] = useState<Feedback>({});
+  const clear = useCallback(() => setFeedback({}), []);
+  return { feedback, report: setFeedback, clear };
+}
 export const panel = "rounded-xl border border-ink-800 bg-white p-5 sm:p-7";
 export const selectStyle =
   "h-10 w-full min-w-0 rounded-lg border border-ink-700 bg-white px-3 text-sm";
@@ -103,9 +166,29 @@ export function safeError(error: unknown, fallback: string) {
     ? fallback
     : message;
 }
-export function StateTag({ value }: { value: string }) {
+export function StateTag({
+  value,
+  kind = "mission",
+}: {
+  value: string;
+  kind?: "mission" | "submission" | "payment";
+}) {
   const { locale } = useTranslation();
   const c = humanCopy[locale];
+  const w = workerCopy[locale];
+  // A delivery and a payout have their own words; "needs attention" would suggest an action.
+  const specific: Record<string, Record<string, string>> = {
+    mission: {},
+    submission: { approved: w.submissionApproved, rejected: w.submissionRefused },
+    payment: {
+      pending: w.paymentPending,
+      authorized: w.paymentPreparing,
+      releasable: w.paymentPreparing,
+      processing: w.paymentPreparing,
+      failed: w.paymentDelayed,
+      blocked: w.paymentDelayed,
+    },
+  };
   const labels: Record<string, string> = {
     assigned: c.assigned,
     in_progress: c.inProgress,
@@ -130,6 +213,7 @@ export function StateTag({ value }: { value: string }) {
     active: c.active,
     expired: c.expired,
     revoked: c.revoked,
+    ...specific[kind],
   };
   return (
     <span className="inline-flex rounded-full border border-ink-800 bg-ink-950 px-2.5 py-1 text-xs text-ink-300">

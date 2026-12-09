@@ -1,12 +1,13 @@
 "use client";
 import { DirectorySettings } from "@/components/dashboard/directory-settings";
-import { useState, type FormEvent } from "react";
-import { apiGet, apiPost, apiPut } from "@/lib/api";
-import { humanCopy } from "@/lib/human-copy";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
+import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
+import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  ActionFeedback,
   Field,
   countries,
   countryLabel,
@@ -14,10 +15,24 @@ import {
   panel,
   selectStyle,
   StateTag,
+  useFeedback,
   type Action,
   type Category,
   type Worker,
 } from "./shared";
+
+/** Every IANA zone the browser knows, always including the one already chosen. */
+function timeZones(current: string): string[] {
+  const known = typeof Intl.supportedValuesOf === "function" ? Intl.supportedValuesOf("timeZone") : [];
+  return Array.from(new Set([...known, current])).sort();
+}
+
+/** One sentence per unmet condition, saying what to do; shared with the claim refusal. */
+export function reasonSentence(reason: string, locale: keyof typeof workerCopy): string {
+  const w = workerCopy[locale] as Record<string, string>;
+  return w[reason] || humanCopy[locale].identity_pending;
+}
+
 export function WorkerProfile({
   worker,
   categories,
@@ -33,8 +48,29 @@ export function WorkerProfile({
 }) {
   const { t, locale } = useTranslation();
   const c = humanCopy[locale];
+  const w = workerCopy[locale];
   const [skills, setSkills] = useState<string[]>(worker?.skills || []);
+  const [country, setCountry] = useState(worker?.country || "FR");
   const [validation, setValidation] = useState("");
+  const [languageError, setLanguageError] = useState("");
+  const saveResult = useFeedback();
+  const payoutResult = useFeedback();
+  const initialZone =
+    worker?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
+  const zones = useMemo(() => timeZones(initialZone), [initialZone]);
+  useEffect(() => {
+    // A first profile starts from the country given at sign-up, when there was one.
+    if (worker) return;
+    let current = true;
+    apiGet<{ country?: string | null }>("/v1/workers/me/defaults")
+      .then((d) => {
+        if (current && d?.country && countries.includes(d.country)) setCountry(d.country);
+      })
+      .catch(() => undefined);
+    return () => {
+      current = false;
+    };
+  }, [worker]);
   const languages = [
     ["en", c.languageEn],
     ["fr", c.languageFr],
@@ -44,16 +80,15 @@ export function WorkerProfile({
   ];
   function save(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!skills.length) {
-      setValidation(c.chooseSkill);
-      return;
-    }
-    setValidation("");
     const f = new FormData(e.currentTarget);
+    const chosenLanguages = f.getAll("languages");
+    setLanguageError(chosenLanguages.length ? "" : w.chooseLanguage);
+    setValidation(skills.length ? "" : c.chooseSkill);
+    if (!chosenLanguages.length || !skills.length) return;
     void act(async () => {
       const profile = await apiPut<Worker>("/v1/workers/me", {
-        country: f.get("country"),
-        languages: f.getAll("languages"),
+        country,
+        languages: chosenLanguages,
         timezone: f.get("timezone"),
         service_area: f.get("service_area"),
         skills,
@@ -62,52 +97,109 @@ export function WorkerProfile({
         data_consent: f.has("consent"),
       });
       onSaved(profile);
-    });
+      return profile.verification_status === "pending"
+        ? `${t("human.saved")}. ${w.savedPending}`
+        : undefined;
+    }, saveResult.report);
   }
-  const reasons: Record<string, string> = {
-    payment_onboarding_required: c.payment_pending,
-    identity_verification_required: c.identity_pending,
-    attested_skills_required: c.skill_pending,
-    skills_mismatch: c.skill_pending,
-    consent_required: c.consent_pending,
-    service_area_mismatch: c.area_pending,
-    worker_profile_required: c.profile_pending,
-    language_mismatch: c.language_pending,
-    executor_unavailable: c.unavailable,
-    unavailable: c.unavailable,
+  function configurePayouts() {
+    void act(async () => {
+      try {
+        const r = await apiPost<{ url: string }>("/v1/billing/connect/onboarding", {
+          country: worker?.country,
+        });
+        window.location.assign(r.url);
+      } catch (e) {
+        // Payouts are closed for everyone for now: say plainly that the worker did nothing wrong.
+        if (e instanceof ApiError && e.status === 503) throw new Error(`${e.message}\n${w.payoutsLater}`);
+        throw e;
+      }
+    }, payoutResult.report);
+  }
+  const capabilityLabel = (capability: string) => {
+    const category = categories.find((x) => (x.required_capabilities || [x.id]).includes(capability));
+    return category ? labelFor(category, locale) : capability;
   };
+  const status = worker?.verification_status || "pending";
+  const unattested = (worker?.skills || []).filter((s) => !(worker?.attested_skills || []).includes(s));
   return (
     <section className={`${panel} space-y-6`}>
       <div>
         <h2 className="text-xl font-semibold">{t("human.profile")}</h2>
         <p className="mt-2 text-sm leading-6 text-ink-400">{t("human.free")}</p>
       </div>
+      {worker && (
+        <div className="space-y-3 rounded-lg bg-ink-950 p-4 text-sm leading-6">
+          <div className="flex items-center justify-between gap-3">
+            <strong>{c.verification}</strong>
+            <StateTag value={status} />
+          </div>
+          {status === "verified" ? (
+            <>
+              <p className="text-ink-400">{w.reviewVerified}</p>
+              {!!worker.attested_skills.length && (
+                <p className="text-ink-400">
+                  {w.verifiedSkills} {worker.attested_skills.map(capabilityLabel).join(", ")}
+                </p>
+              )}
+              {!!unattested.length && <p className="text-ink-400">{w.newSkillPending}</p>}
+            </>
+          ) : status === "rejected" ? (
+            <>
+              <p className="text-ink-400">{w.reviewRejected}</p>
+              {worker.verification_note && (
+                <blockquote className="border-l-2 border-signal-600 pl-3">
+                  <p className="text-xs font-semibold">{w.reviewerNote}</p>
+                  <p className="whitespace-pre-wrap text-ink-300">{worker.verification_note}</p>
+                </blockquote>
+              )}
+            </>
+          ) : (
+            <p className="text-ink-400">{w.reviewPending}</p>
+          )}
+          {!!worker.eligibility_reasons?.length && (
+            <div>
+              <p className="font-medium">{w.stillMissing}</p>
+              <ul className="mt-1 list-disc space-y-1 pl-5 text-ink-400">
+                {worker.eligibility_reasons.map((reason) => (
+                  <li key={reason}>{reasonSentence(reason, locale)}</li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
       <form onSubmit={save} className="space-y-5">
         <div className="grid gap-4 sm:grid-cols-2">
-          <Field label={c.country}>
-            <select
-              name="country"
-              defaultValue={worker?.country || "FR"}
-              className={selectStyle}
-            >
-              {countries.map((code) => (
-                <option key={code} value={code}>
-                  {countryLabel(code, locale)}
-                </option>
-              ))}
-            </select>
-          </Field>
-          <Field label={t("human.timezone")}>
-            <Input
-              name="timezone"
-              defaultValue={
-                worker?.timezone ||
-                Intl.DateTimeFormat().resolvedOptions().timeZone ||
-                "Europe/Paris"
-              }
-              required
-            />
-          </Field>
+          <div className="grid gap-1">
+            <Field label={c.country}>
+              <select
+                name="country"
+                value={country}
+                onChange={(e) => setCountry(e.target.value)}
+                className={selectStyle}
+              >
+                {countries.map((code) => (
+                  <option key={code} value={code}>
+                    {countryLabel(code, locale)}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            {worker && <p className="text-xs leading-5 text-ink-400">{w.countryChange}</p>}
+          </div>
+          <div className="grid gap-1">
+            <Field label={t("human.timezone")}>
+              <select name="timezone" defaultValue={initialZone} className={selectStyle} required>
+                {zones.map((zone) => (
+                  <option key={zone} value={zone}>
+                    {zone.replace(/_/g, " ")}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <p className="text-xs leading-5 text-ink-400">{w.timezoneHint}</p>
+          </div>
         </div>
         <fieldset>
           <legend className="mb-3 text-sm font-medium">{c.languages}</legend>
@@ -118,22 +210,24 @@ export function WorkerProfile({
                   type="checkbox"
                   name="languages"
                   value={code}
-                  defaultChecked={(worker?.languages || [locale]).includes(
-                    code,
-                  )}
+                  defaultChecked={(worker?.languages || [locale]).includes(code)}
+                  onChange={() => setLanguageError("")}
                 />
                 {label}
               </label>
             ))}
           </div>
+          {languageError && (
+            <p role="alert" className="mt-2 text-sm text-red-700">
+              {languageError}
+            </p>
+          )}
         </fieldset>
         <fieldset>
           <legend className="mb-3 text-sm font-medium">{c.skills}</legend>
           <div className="grid gap-2 sm:grid-cols-2">
             {categories.map((category) => {
-              const capabilities = category.required_capabilities || [
-                category.id,
-              ];
+              const capabilities = category.required_capabilities || [category.id];
               return (
                 <label
                   key={category.id}
@@ -143,13 +237,14 @@ export function WorkerProfile({
                     type="checkbox"
                     className="mt-1"
                     checked={capabilities.every((v) => skills.includes(v))}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      setValidation("");
                       setSkills((old) =>
                         e.target.checked
                           ? Array.from(new Set([...old, ...capabilities]))
                           : old.filter((x) => !capabilities.includes(x)),
-                      )
-                    }
+                      );
+                    }}
                   />
                   {labelFor(category, locale)}
                 </label>
@@ -163,11 +258,7 @@ export function WorkerProfile({
           )}
         </fieldset>
         <Field label={t("human.area")}>
-          <Input
-            name="service_area"
-            defaultValue={worker?.service_area || ""}
-            maxLength={500}
-          />
+          <Input name="service_area" defaultValue={worker?.service_area || ""} maxLength={500} />
         </Field>
         <Field label={t("human.rate")}>
           <Input
@@ -201,61 +292,35 @@ export function WorkerProfile({
         <Button type="submit" disabled={busy}>
           {t("human.save")}
         </Button>
+        <ActionFeedback feedback={saveResult.feedback} onDismiss={saveResult.clear} />
       </form>
       <details className="border-t border-ink-800 pt-5">
-        <summary className="cursor-pointer text-sm font-semibold">
-          {c.paymentDetails}
-        </summary>
+        <summary className="cursor-pointer text-sm font-semibold">{c.paymentDetails}</summary>
         <div className="mt-4 space-y-4">
           <p className="text-sm text-ink-400">{c.setupLater}</p>
-          <div className="flex items-center justify-between gap-3 text-sm">
-            <span>{c.verification}</span>
-            <StateTag value={worker?.verification_status || "pending"} />
-          </div>
-          <p className="text-xs leading-5 text-ink-400">{c.independent}</p>
-          {!!worker?.eligibility_reasons?.length && (
-            <ul className="space-y-2 text-xs text-ink-400">
-              {worker.eligibility_reasons.map((reason) => (
-                <li key={reason}>{reasons[reason] || c.identity_pending}</li>
-              ))}
-            </ul>
-          )}
-          <p className="text-xs text-ink-400">
-            {t(
-              worker?.payment_eligible ? "human.eligible" : "human.notEligible",
-            )}
-          </p>
+          <p className="text-sm leading-6 text-ink-400">{w.payoutsIntro}</p>
+          {worker?.payment_eligible && <p className="text-xs text-ink-400">{t("human.eligible")}</p>}
           <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant="outline"
-              disabled={busy || !worker}
-              onClick={() =>
-                void act(async () => {
-                  const r = await apiPost<{ url: string }>(
-                    "/v1/billing/connect/onboarding",
-                    { country: worker?.country },
-                  );
-                  window.location.assign(r.url);
-                })
-              }
-            >
+            <Button type="button" variant="outline" disabled={busy || !worker} onClick={configurePayouts}>
               {t("human.payments")}
             </Button>
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy || !worker}
-              onClick={() =>
-                void act(async () => {
-                  await apiPost("/v1/billing/connect/sync");
-                  onSaved(await apiGet<Worker>("/v1/workers/me"));
-                })
-              }
-            >
-              {t("human.sync")}
-            </Button>
+            {worker?.payout_account && (
+              <Button
+                type="button"
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await apiPost("/v1/billing/connect/sync");
+                    onSaved(await apiGet<Worker>("/v1/workers/me"));
+                  }, payoutResult.report)
+                }
+              >
+                {t("human.sync")}
+              </Button>
+            )}
           </div>
+          <ActionFeedback feedback={payoutResult.feedback} onDismiss={payoutResult.clear} />
         </div>
       </details>
       {worker?.agent_id && <DirectorySettings key={worker.agent_id} agentId={worker.agent_id} />}

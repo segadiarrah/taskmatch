@@ -1,12 +1,13 @@
 "use client";
 import { useRef, useState, type FormEvent } from "react";
 import { apiPost } from "@/lib/api";
-import { humanCopy } from "@/lib/human-copy";
+import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  ActionFeedback,
   Field,
   countries,
   countryLabel,
@@ -14,9 +15,16 @@ import {
   panel,
   requirement,
   selectStyle,
+  useFeedback,
   type Action,
   type Category,
 } from "./shared";
+const MIN_LEAD_MS = 24 * 60 * 60 * 1000;
+/** The value format of a datetime-local input, in the browser's time zone. */
+function localDateTime(date: Date) {
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
+}
 export function RequestForm({
   categories,
   name,
@@ -38,7 +46,12 @@ export function RequestForm({
 }) {
   const { t, locale } = useTranslation();
   const c = humanCopy[locale];
+  const w = workerCopy[locale];
+  const result = useFeedback();
   const [step, setStep] = useState(0);
+  // Each mission is checked by a person before it can be paid; a closer deadline
+  // can pass during that check and make the mission unpayable.
+  const [earliest] = useState(() => localDateTime(new Date(Date.now() + MIN_LEAD_MS)));
   const [categoryId, setCategoryId] = useState(
     categories.find((x) => x.id === "translation_review")?.id ||
       categories[0]?.id ||
@@ -112,7 +125,7 @@ export function RequestForm({
       formRef.current?.reset();
       setStep(0);
       onSaved();
-    });
+    }, result.report);
   }
   if (!category) return null;
   return (
@@ -259,8 +272,9 @@ export function RequestForm({
           />
         </Field>
         <Field label={t("human.deadline")}>
-          <Input name="deadline" type="datetime-local" required />
+          <Input name="deadline" type="datetime-local" min={earliest} required aria-describedby="deadline-hint" />
         </Field>
+        <p id="deadline-hint" className="text-xs leading-5 text-ink-400">{w.deadlineHint}</p>
         <p className="text-xs leading-5 text-ink-400">{t("human.pending")}</p>
       </div>
       <div className="flex justify-between gap-3">
@@ -285,6 +299,7 @@ export function RequestForm({
           </Button>
         )}
       </div>
+      <ActionFeedback feedback={result.feedback} onDismiss={result.clear} />
     </form>
   );
 }

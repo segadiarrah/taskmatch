@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiGet, apiPost } from "@/lib/api";
-import { humanCopy } from "@/lib/human-copy";
+import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  ActionFeedback,
   Field,
   LoadError,
   money,
@@ -13,6 +14,7 @@ import {
   requirement,
   safeError,
   StateTag,
+  useFeedback,
   type Action,
   type Mission,
 } from "./shared";
@@ -23,6 +25,12 @@ interface Submission {
   summary: string;
   output_json: Record<string, unknown>;
   status: string;
+}
+interface Review {
+  id: string;
+  submission_id: string;
+  decision: string;
+  notes?: string | null;
 }
 export function MissionDetail({
   id,
@@ -43,8 +51,19 @@ export function MissionDetail({
 }) {
   const { t, locale } = useTranslation();
   const c = humanCopy[locale];
+  const w = workerCopy[locale];
   const [task, setTask] = useState<Mission | null>(null);
   const [submissions, setSubmissions] = useState<Submission[]>([]);
+  const [reviews, setReviews] = useState<Review[]>([]);
+  const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  // Each action shows its outcome beside its own button, not at the top of the page.
+  const tools = useFeedback();
+  const publishResult = useFeedback();
+  const submitResult = useFeedback();
+  const reviewResult = useFeedback();
+  const acceptResult = useFeedback();
+  const missionAct: Action = (action, report) => act(action, report ?? tools.report);
+  const shownId = useRef<string | null>(null);
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const [evidence, setEvidence] = useState<Record<string, string>>({});
@@ -55,11 +74,14 @@ export function MissionDetail({
     Promise.all([
       apiGet<Mission>(`/v1/human-tasks/${id}`),
       apiGet<Submission[]>(`/v1/tasks/${id}/submissions`),
+      // The client's comments tell the worker what to change; the mission stays usable without them.
+      apiGet<Review[]>(`/v1/tasks/${id}/reviews`).catch(() => [] as Review[]),
     ])
-      .then(([mission, subs]) => {
+      .then(([mission, subs, notes]) => {
         if (current) {
           setTask(mission);
           setSubmissions(subs);
+          setReviews(notes);
         }
       })
       .catch((e) => {
@@ -79,8 +101,20 @@ export function MissionDetail({
       </section>
     );
   if (!task) return <section className={panel}>{t("human.loading")}</section>;
+  const worker = task.worker_amount_minor != null;
+  const lastRework = task.rework_requests_left === 1;
   return (
-    <section className={`${panel} space-y-6`} aria-label={task.title}>
+    <section
+      ref={(node) => {
+        // Opened from a list further down: bring the mission into view once.
+        if (node && shownId.current !== id) {
+          shownId.current = id;
+          node.scrollIntoView?.({ block: "start", behavior: "smooth" });
+        }
+      }}
+      className={`${panel} space-y-6`}
+      aria-label={task.title}
+    >
       <div className="flex items-start justify-between gap-4">
         <div>
           <h2 className="text-2xl font-semibold">{task.title}</h2>
@@ -90,7 +124,13 @@ export function MissionDetail({
             />
             <span className="text-xs text-ink-400">
               {task.expected_duration} {t("human.duration")} ·{" "}
-              {money(task.budget.amount_minor, "EUR", locale)}
+              {worker ? (
+                <>
+                  {w.workerPay} <strong>{money(task.worker_amount_minor ?? 0, "EUR", locale)}</strong>
+                </>
+              ) : (
+                money(task.budget.amount_minor, "EUR", locale)
+              )}
             </span>
           </div>
         </div>
@@ -151,8 +191,12 @@ export function MissionDetail({
       {task.policy_status === "pending" && (
         <p className="text-sm text-ink-400">{c.pendingReview}</p>
       )}
-      {(task.actions?.can_edit_plan || task.actions?.can_amend) && <WorkflowTools task={task} busy={busy} act={act} onChanged={onChanged}/>}
-      {task.actions?.can_fund && <FundingActions task={task} busy={busy} act={act} onChanged={onChanged}/>}
+      {worker && task.status === "cancelled" && submissions.some((x) => x.status === "rejected") && (
+        <p className="rounded-lg bg-ink-950 p-4 text-sm leading-6 text-ink-400">{w.cancelledAfterRework}</p>
+      )}
+      {(task.actions?.can_edit_plan || task.actions?.can_amend) && <WorkflowTools task={task} busy={busy} act={missionAct} onChanged={onChanged}/>}
+      {task.actions?.can_fund && <FundingActions task={task} busy={busy} act={missionAct} onChanged={onChanged}/>}
+      <ActionFeedback feedback={tools.feedback} onDismiss={tools.clear} />
       {role === "admin" && task.policy_status === "pending" && (
         <form
           className="grid gap-4 border-t border-ink-800 pt-5"
@@ -166,7 +210,7 @@ export function MissionDetail({
                 notes: f.get("notes"),
               });
               onChanged();
-            });
+            }, publishResult.report);
           }}
         >
           <h3 className="font-semibold">{t("human.review")}</h3>
@@ -180,6 +224,7 @@ export function MissionDetail({
           <Button className="justify-self-start" disabled={busy}>
             {t("human.publish")}
           </Button>
+          <ActionFeedback feedback={publishResult.feedback} onDismiss={publishResult.clear} />
         </form>
       )}
       {task.actions?.can_submit && (
@@ -195,7 +240,7 @@ export function MissionDetail({
               });
               setEvidence({});
               onChanged();
-            });
+            }, submitResult.report);
           }}
         >
           <Field label={t("human.summary")}>
@@ -209,14 +254,54 @@ export function MissionDetail({
           <Button className="justify-self-start" disabled={busy}>
             {t("human.submit")}
           </Button>
+          <ActionFeedback feedback={submitResult.feedback} onDismiss={submitResult.clear} />
         </form>
+      )}
+      {task.actions?.can_withdraw && (
+        <div className="space-y-3 border-t border-ink-800 pt-5">
+          <p className="text-xs leading-5 text-ink-400">{w.withdrawNote}</p>
+          {confirmWithdraw ? (
+            <div className="flex flex-wrap gap-3">
+              <Button
+                variant="outline"
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    await apiPost(`/v1/human-tasks/${id}/withdraw`);
+                    setConfirmWithdraw(false);
+                    onChanged();
+                    onClose();
+                    return w.withdrawn;
+                  })
+                }
+              >
+                {w.withdrawConfirm}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirmWithdraw(false)}>
+                {c.previous}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmWithdraw(true)}>
+              {w.withdraw}
+            </Button>
+          )}
+        </div>
       )}
       {submissions.map((s) => (
         <article className="space-y-4 border-t border-ink-800 pt-5" key={s.id}>
           <div className="flex flex-wrap justify-between gap-3">
             <h3 className="font-semibold">{s.summary}</h3>
-            <StateTag value={s.status} />
+            <StateTag value={s.status} kind="submission" />
           </div>
+          {reviews
+            .filter((r) => r.submission_id === s.id && r.notes)
+            .map((r) => (
+              <blockquote key={r.id} className="border-l-2 border-signal-600 pl-3 text-sm">
+                <p className="text-xs font-semibold">{w.clientComment}</p>
+                <p className="whitespace-pre-wrap text-ink-400">{r.notes}</p>
+              </blockquote>
+            ))}
           {Object.entries(s.output_json).map(([key, value]) => (
             <div key={key}>
               <p className="text-sm font-medium">{requirement(key, locale)}</p>
@@ -241,12 +326,17 @@ export function MissionDetail({
                       notes: f.get("notes") || null,
                     });
                     onChanged();
-                  });
+                  }, reviewResult.report);
                 }}
               >
                 <p className="text-xs text-ink-400">
                   {t("human.reviewNotice")}
                 </p>
+                {lastRework && (
+                  <p role="note" className="rounded-lg border border-red-200 bg-red-50 p-3 text-xs leading-5 text-red-800">
+                    {w.lastRework}
+                  </p>
+                )}
                 <Field label={c.reviewComment}>
                   <Textarea name="notes" maxLength={4096} />
                 </Field>
@@ -259,9 +349,10 @@ export function MissionDetail({
                     value="rework_requested"
                     disabled={busy}
                   >
-                    {t("human.rework")}
+                    {lastRework ? w.closeMission : t("human.rework")}
                   </Button>
                 </div>
+                <ActionFeedback feedback={reviewResult.feedback} onDismiss={reviewResult.clear} />
               </form>
             )}
         </article>
@@ -273,12 +364,13 @@ export function MissionDetail({
             void act(async () => {
               await apiPost(`/v1/jobs/${task.parent_job_id}/accept`);
               onChanged();
-            })
+            }, acceptResult.report)
           }
         >
           {t("human.accept")}
         </Button>
       )}
+      <ActionFeedback feedback={acceptResult.feedback} onDismiss={acceptResult.clear} />
     </section>
   );
 }
