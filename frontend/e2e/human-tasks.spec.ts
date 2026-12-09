@@ -285,6 +285,37 @@ test("owner explicitly configures a signed webhook and sees its secret once", as
   await expect(page.getByText("Attempts: 2 · HTTP 200",{exact:true})).toBeVisible();
 });
 
+test("returning from the payment page confirms the setup once and says what happened", async ({ page }) => {
+  await session(page);
+  await page.route("**/api/v1/principals", (r) => r.fulfill({ json: [{ id: "principal", kind: "individual" }] }));
+  await page.route("**/api/v1/worker-portal/agents", (r) => r.fulfill({ json: { items: [] } }));
+  await page.route("**/api/v1/worker-portal/delegations", (r) => r.fulfill({ json: { items: [] } }));
+  await page.route("**/api/v1/principals/principal/webhooks", (r) => r.fulfill({ json: [] }));
+  let ready = false;
+  let confirmations = 0;
+  let accepted = false;
+  await page.route("**/api/v1/principals/principal/payment-method", (r) => r.fulfill({ json: { ready } }));
+  await page.route("**/api/v1/principals/principal/payment-method/confirm", (r) => {
+    confirmations += 1;
+    if (!accepted) return r.fulfill({ status: 409, json: { detail: "The reusable payment method has not been verified" } });
+    ready = true;
+    return r.fulfill({ json: { ready: true } });
+  });
+  // The payment service has not confirmed yet: the member is told, and is not shown an error.
+  await page.goto("/human-tasks?view=agents&payment_setup=complete");
+  await expect(page.getByText("Your payment method was sent. Its confirmation can take a minute: use “Check configuration”.", { exact: true })).toBeVisible();
+  expect(confirmations).toBe(1);
+  // Confirmed: the panel shows it without any further action.
+  accepted = true;
+  await page.goto("/human-tasks?view=agents&payment_setup=complete");
+  await expect(page.getByText("Authorised payments are configured.", { exact: true })).toBeVisible();
+  expect(confirmations).toBe(2);
+  ready = false;
+  await page.goto("/human-tasks?view=agents&payment_setup=cancelled");
+  await expect(page.getByText("The setup was cancelled. No payment method was saved.", { exact: true })).toBeVisible();
+  expect(confirmations).toBe(2);
+});
+
 test('brief progresses with Enter without validating hidden later steps', async ({page}) => {
   await session(page);
   await page.goto('/human-tasks?view=request');

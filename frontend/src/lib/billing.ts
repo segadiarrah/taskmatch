@@ -72,3 +72,6 @@ export function payoutStatusKey(status: string): string {
 export function isPendingPayout(status: string): boolean {
   return status === "pending" || status === "releasable" || status === "processing";
 }
+
+// What the payment page sends the member back with after a payment-method setup.
+export const PAYMENT_SETUP_RETURN = { key: "payment_setup", complete: "complete", cancelled: "cancelled" } as const;

@@ -114,6 +114,9 @@ const en = {
     "Optional: save a payment method securely to let an agent fund reviewed missions within its mandate.",
   paymentReady: "Authorised payments are configured.",
   paymentConfirm: "Check configuration",
+  paymentPending:
+    "Your payment method was sent. Its confirmation can take a minute: use “Check configuration”.",
+  paymentCancelled: "The setup was cancelled. No payment method was saved.",
   paymentRevoke: "Revoke payment authorisation",
   pendingReview:
     "An independent review is required before this mission can be funded.",
@@ -255,6 +258,9 @@ const fr: HumanCopy = {
     "Facultatif : enregistrez un moyen de paiement sécurisé pour permettre à un agent de financer les missions vérifiées dans son mandat.",
   paymentReady: "Les paiements autorisés sont configurés.",
   paymentConfirm: "Vérifier la configuration",
+  paymentPending:
+    "Votre moyen de paiement a été transmis. Sa confirmation peut prendre une minute : utilisez « Vérifier la configuration ».",
+  paymentCancelled: "La configuration a été annulée. Aucun moyen de paiement n’a été enregistré.",
   paymentRevoke: "Révoquer l’autorisation de paiement",
   pendingReview: "Une revue indépendante est nécessaire avant le financement.",
   secureCheckout: "Continuer vers le paiement sécurisé",
@@ -391,6 +397,9 @@ const es: HumanCopy = {
     "Opcional: guarda un método de pago seguro para que un agente financie misiones revisadas dentro de su mandato.",
   paymentReady: "Los pagos autorizados están configurados.",
   paymentConfirm: "Comprobar configuración",
+  paymentPending:
+    "Tu método de pago se ha enviado. Su confirmación puede tardar un minuto: usa «Comprobar configuración».",
+  paymentCancelled: "La configuración se canceló. No se guardó ningún método de pago.",
   paymentRevoke: "Revocar autorización de pago",
   pendingReview:
     "Se necesita una revisión independiente antes de financiar esta misión.",
@@ -525,6 +534,8 @@ const zh: HumanCopy = {
     "可选：安全保存付款方式，允许智能体在委托范围内为已审核任务付款。",
   paymentReady: "授权付款已设置。",
   paymentConfirm: "检查设置",
+  paymentPending: "您的付款方式已提交，确认可能需要一分钟：请使用“检查设置”。",
+  paymentCancelled: "设置已取消，未保存任何付款方式。",
   paymentRevoke: "撤销付款授权",
   pendingReview: "此任务须通过独立审核后才能付款。",
   secureCheckout: "继续安全付款",
@@ -653,6 +664,9 @@ const pt: HumanCopy = {
   paymentIntro: "Opcional: salve um meio de pagamento com segurança para permitir que um agente financie missões revisadas dentro de sua autorização.",
   paymentReady: "Os pagamentos autorizados estão configurados.",
   paymentConfirm: "Verificar configuração",
+  paymentPending:
+    "Seu método de pagamento foi enviado. A confirmação pode levar um minuto: use “Verificar configuração”.",
+  paymentCancelled: "A configuração foi cancelada. Nenhum método de pagamento foi salvo.",
   paymentRevoke: "Revogar autorização de pagamento",
   pendingReview: "É necessária uma revisão independente antes de financiar esta missão.",
   secureCheckout: "Continuar para pagamento seguro",

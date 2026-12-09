@@ -1,8 +1,9 @@
 "use client";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { apiDelete, apiGet, apiPost } from "@/lib/api";
-import { stripeUrl } from "@/lib/billing";
+import { PAYMENT_SETUP_RETURN, stripeUrl } from "@/lib/billing";
 import { humanCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -60,6 +61,10 @@ export function AgentsPanel({
   const [token, setToken] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const returned = useSearchParams().get(PAYMENT_SETUP_RETURN.key);
+  const returnedComplete = returned === PAYMENT_SETUP_RETURN.complete;
+  const returnedCancelled = returned === PAYMENT_SETUP_RETURN.cancelled;
+  const confirmedReturn = useRef(false);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -73,20 +78,24 @@ export function AgentsPanel({
       setMandates(d.items);
       const own = p.find((x) => x.kind === "individual") || null;
       setPrincipal(own);
-      if (own)
-        setReady(
-          (
-            await apiGet<{ ready: boolean }>(
-              `/v1/principals/${own.id}/payment-method`,
-            )
-          ).ready,
-        );
+      if (own) {
+        const status = () =>
+          apiGet<{ ready: boolean }>(`/v1/principals/${own.id}/payment-method`);
+        let configured = (await status()).ready;
+        // Back from the payment page: the confirmation may not have reached us yet, so ask once.
+        if (!configured && returnedComplete && !confirmedReturn.current) {
+          confirmedReturn.current = true;
+          await apiPost(`/v1/principals/${own.id}/payment-method/confirm`, {}).catch(() => null);
+          configured = (await status()).ready;
+        }
+        setReady(configured);
+      }
     } catch (e) {
       setError(safeError(e, c.error));
     } finally {
       setLoading(false);
     }
-  }, [c.error]);
+  }, [c.error, returnedComplete]);
   useEffect(() => {
     void load();
   }, [load]);
@@ -281,6 +290,8 @@ export function AgentsPanel({
               });
             }}
           >
+            {returnedComplete && <p role="status" className="max-w-3xl text-sm text-ink-400">{c.paymentPending}</p>}
+            {returnedCancelled && <p role="status" className="max-w-3xl text-sm text-ink-400">{c.paymentCancelled}</p>}
             <label className="flex max-w-3xl items-start gap-3 text-sm">
               <input className="mt-1" type="checkbox" required />
               {c.permissionPayment}
