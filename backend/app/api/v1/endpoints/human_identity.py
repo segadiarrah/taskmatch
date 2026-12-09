@@ -159,7 +159,9 @@ async def save_worker(body: WorkerUpdate, user=Depends(get_current_active_user),
     await db.flush()
     await log_audit(db, actor_type='user', actor_id=str(user.id), action='worker.profile_updated',
                     entity_type='worker', entity_id=str(user.id), payload={'consent':p.data_consent})
-    if (p.verification_status or 'pending') == 'pending':
+    added = set(body.skills) - set(old.get('skills', [])) - set(p.attested_skills or [])
+    if (p.verification_status or 'pending') == 'pending' or (p.verification_status == 'verified' and added):
+        # A skill added after verification also needs a person to check it.
         await announce_pending_review(db)
     return await worker_view(db, p)
 

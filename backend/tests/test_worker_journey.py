@@ -52,6 +52,19 @@ async def test_operator_is_told_once_a_day_without_personal_data(market):
         assert f"'{user.full_name}'" not in text
 
 
+async def test_a_skill_added_after_verification_is_announced(market):
+    await verified_worker(market)
+    async with market.db() as db:
+        for row in await alerts(market):
+            await db.delete(await db.get(MailOutbox, row.id))
+        await db.commit()
+    await request(market, 'PUT', '/workers/me', role='developer', json={**PROFILE, 'skills': ['translation']})
+    assert await alerts(market) == []
+    saved = await request(market, 'PUT', '/workers/me', role='developer',
+                          json={**PROFILE, 'skills': ['translation', 'proofreading']})
+    assert saved['verification_status'] == 'verified' and len(await alerts(market)) == 1
+
+
 async def test_verification_needs_a_declared_skill(market):
     await request(market, 'PUT', '/workers/me', json=PROFILE)
     worker_id = market.users['owner'].id
