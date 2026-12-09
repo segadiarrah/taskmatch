@@ -31,6 +31,7 @@ async function session(page: Page, role = "client") {
     r.fulfill({ json: { items: [], total: 0 } }),
   );
   await page.route("**/api/v1/workers/me", (r) => r.fulfill({ json: null }));
+  await page.route("**/api/v1/workers/me/defaults", (r) => r.fulfill({ json: { country: null, language: null } }));
   await page.route("**/api/v1/worker-portal/opportunities?**", (r) =>
     r.fulfill({ json: { items: [] } }),
   );

@@ -132,7 +132,7 @@ test("real paid human journey: signup, independent checks, checkout, claim, priv
 
     const profile = worker.locator("section").filter({ has: worker.getByRole("heading", { name: "Worker profile", exact: true }) });
     await profile.getByRole("combobox", { name: "Country", exact: true }).selectOption("FR");
-    await profile.getByLabel("Time zone", { exact: true }).selectOption("Europe/Paris");
+    await profile.getByRole("combobox", { name: "Time zone", exact: true }).selectOption("Europe/Paris");
     await profile.getByRole("checkbox", { name: "English", exact: true }).check();
     await profile.getByRole("checkbox", { name: "Translation review", exact: true }).check();
     await profile.getByLabel("Desired hourly rate (EUR)", { exact: true }).fill("20");
@@ -225,7 +225,7 @@ test("real paid human journey: signup, independent checks, checkout, claim, priv
     await workerMission.getByLabel("Report", { exact: true }).fill("Initial corrected translation with a synthetic note.");
     const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAgAAAAICAIAAABLbSncAAAAFElEQVR4nGMUSbFhwAaYsIoOWgkAkhgAxOh0LCgAAAAASUVORK5CYII=", "base64");
     await mutation(worker, "POST", `/human-tasks/${task.task_id}/evidence`, () => workerMission.getByLabel("Add a photo or a document", { exact: true }).setInputFiles({ name: "translation-evidence.png", mimeType: "image/png", buffer: png }), 201);
-    await expect(workerMission.getByText("Photo added. You can add a note above.", { exact: true })).toBeVisible();
+    await expect(workerMission.getByText("File added. You can add a note above.", { exact: true })).toBeVisible();
     const submissionResponse = await mutation(worker, "POST", `/human-tasks/${task.task_id}/result`, () => workerMission.getByRole("button", { name: "Send delivery", exact: true }).click(), 201);
     const submission = await submissionResponse.json();
     await call(request, "POST", `/submissions/${submission.id}/reviews`, workerHeaders, { submission_id: submission.id, decision: "approved" }, 403);

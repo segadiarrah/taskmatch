@@ -276,15 +276,20 @@ export function usePage<T>(path: string, refresh = 0) {
   const [error, setError] = useState("");
   const [version, setVersion] = useState(0);
   const retry = useCallback(() => setVersion((x) => x + 1), []);
+  // The page currently on screen. Reloading it after an action keeps its rows
+  // mounted, so the outcome shown next to the button that was pressed stays visible.
+  const shown = useRef("");
   useEffect(() => {
     let current = true;
-    setLoading(true);
+    const page = `${path}|${skip}`;
+    if (shown.current !== page) setLoading(true);
     setError("");
     apiGet<{ items: T[]; total?: number }>(
       `${path}${path.includes("?") ? "&" : "?"}skip=${skip}&limit=12`,
     )
       .then((r) => {
         if (current) {
+          shown.current = page;
           setItems(r.items);
           setTotal(
             r.total ?? skip + r.items.length + (r.items.length === 12 ? 1 : 0),
@@ -292,7 +297,10 @@ export function usePage<T>(path: string, refresh = 0) {
         }
       })
       .catch((e) => {
-        if (current) setError(safeError(e, humanCopy[locale].error));
+        if (current) {
+          shown.current = "";
+          setError(safeError(e, humanCopy[locale].error));
+        }
       })
       .finally(() => {
         if (current) setLoading(false);

@@ -219,7 +219,8 @@ export default function JobDetailPage() {
         paymentOpen={paymentOpen}
         requoteSignal={requoteSignal}
       />
-      {job.billing_mode !== "legacy_manual" && !job.is_human_task && (
+      {/* Missions too: the payment page returns here, and this panel is what confirms the payment. */}
+      {job.billing_mode !== "legacy_manual" && (
         <BillingPanel jobId={job.id} quoteId={quoteId} onUpdated={refreshJob} onStatus={setFundingStatus} />
       )}
 

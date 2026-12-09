@@ -6,11 +6,18 @@ const worker = {
   intent: "work", email_verified: false,
 };
 
+// These tests describe the browser alone: a call they do not answer themselves must
+// never reach whatever server happens to listen behind the page under test.
+async function noServer(page: Page) {
+  await page.route("**/api/v1/**", route => route.fulfill({ status: 503, json: { detail: "Unavailable" } }));
+}
+
 async function signedIn(page: Page, user: Record<string, unknown> = worker) {
   await page.addInitScript(() => {
     localStorage.setItem("auth_token", "test-token");
     localStorage.setItem("taskmatch_locale", "fr");
   });
+  await noServer(page);
   await page.route("**/api/v1/auth/me", route => route.fulfill({ json: user }));
 }
 
@@ -71,6 +78,7 @@ test("the account page changes the name and the password", async ({ page }) => {
 
 test("a worker whose session expired returns to the page she was on after login", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("taskmatch_locale", "fr"));
+  await noServer(page);
   let signedInNow = false;
   await page.route("**/api/v1/auth/login", route => { signedInNow = true; return route.fulfill({ json: { access_token: "t", token_type: "bearer" } }); });
   await page.route("**/api/v1/auth/me", route => signedInNow ? route.fulfill({ json: { ...worker, email_verified: true } }) : route.fulfill({ status: 401, json: { detail: "Expired" } }));
@@ -84,6 +92,7 @@ test("a worker whose session expired returns to the page she was on after login"
 
 test("a worker logging in from a fresh tab lands on her worker space", async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem("taskmatch_locale", "fr"));
+  await noServer(page);
   let signedInNow = false;
   await page.route("**/api/v1/auth/login", route => { signedInNow = true; return route.fulfill({ json: { access_token: "t", token_type: "bearer" } }); });
   await page.route("**/api/v1/auth/me", route => signedInNow ? route.fulfill({ json: { ...worker, email_verified: true } }) : route.fulfill({ status: 401, json: { detail: "Expired" } }));

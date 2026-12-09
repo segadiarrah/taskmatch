@@ -39,6 +39,18 @@ test("a forged success return does not claim payment before server confirmation"
   await expect(page.getByTestId("funding-status")).toHaveText("Payment confirmed");
 });
 
+test("a mission's payer returning from the payment page sees the payment confirmed", async ({ page }) => {
+  await setup(page);
+  // The payment page sends every payer back to the job page, missions included.
+  await page.route("**/api/v1/jobs/job-test", route => route.fulfill({ json: { id: "job-test", billing_mode: "stripe", is_human_task: true, title: "Proofread my article", raw_description: "A mission", status: "in_progress", currency: "EUR", budget_min: 1, budget_max: 20, auto_select_enabled: false, created_at: "2026-09-24T00:00:00Z", updated_at: "2026-09-24T00:00:00Z" } }));
+  let synced = false;
+  await page.route("**/api/v1/billing/jobs/job-test/sync", route => { synced = true; return route.fulfill({ json: { ...base, status: "paid", can_checkout: false } }); });
+  await page.route("**/api/v1/billing/jobs/job-test", route => route.fulfill({ json: synced ? { ...base, status: "paid", can_checkout: false } : base }));
+  await page.goto("/client/jobs/job-test?checkout=success&session_id=cs_test");
+  await expect(page.getByTestId("funding-status")).toHaveText("Payment confirmed");
+  expect(synced).toBe(true);
+});
+
 test("cancel return preserves unpaid state and explicit cancellation enables retry", async ({ page }) => {
   await setup(page);
   let cancelled = false;
