@@ -246,6 +246,19 @@ def field(*instructions):
             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
 
 
+FIELD_BEGIN = '<w:r><w:fldChar w:fldCharType="begin"/></w:r>'
+FIELD_SEPARATE = '<w:r><w:fldChar w:fldCharType="separate"/></w:r>'
+FIELD_END = '<w:r><w:fldChar w:fldCharType="end"/></w:r>'
+
+
+def tracked(kind, *runs):
+    return f'<w:{kind} w:id="1" w:author="A" w:date="2026-12-09T10:00:00Z">{"".join(runs)}</w:{kind}>'
+
+
+def instruction(text):
+    return f'<w:r><w:instrText xml:space="preserve">{text}</w:instrText></w:r>'
+
+
 def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED, document_rels=DOC_RELS,
          document=body('<w:r><w:t>Bonjour</w:t></w:r>', field(' PAGE '))):
     buffer = io.BytesIO()
@@ -281,7 +294,12 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
                       b'<< /S /GoTo /D [3 0 R /Fit] /Next 5 0 R >>']), 'application/pdf'),
                 (docx(document=body(field(' = ', field(' PAGE '), ' + 1 '), field('HYPERLINK "https://example.org"'))),
                  'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
-                (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
+                (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
+                # A proofread document: a page field deleted, and a citation field inserted, as tracked changes.
+                (docx(document=body(tracked('del', FIELD_BEGIN, '<w:r><w:delInstrText xml:space="preserve"> PAGE </w:delInstrText></w:r>',
+                                            FIELD_SEPARATE, FIELD_END),
+                                    tracked('ins', field(' ADDIN ZOTERO_ITEM CSL_CITATION {} ')))),
+                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
     for data, kind in accepted:
         # The uploaded name and type are ignored; ours are served, always as an attachment.
         response = await upload(market, task, data=data, filename='texte.html', content_type='text/html')
@@ -329,6 +347,15 @@ def utf16(text):
     docx(document=body(field(field('QUOTE "INCLUDETEXT"'), ' "https://tracker.example/x" '))),
     docx(document=body(field('  ', field(' PAGE '), ' INCLUDETEXT "https://tracker.example/x" '))),
     docx(document=body(field())),
+    # Tracked changes must not decide what a field does: each way of accepting or rejecting them is judged.
+    docx(document=body(FIELD_BEGIN, tracked('del', '<w:r><w:delInstrText xml:space="preserve"> PAGE </w:delInstrText></w:r>'),
+                       instruction(' INCLUDETEXT "https://tracker.example/x" '), FIELD_END)),
+    docx(document=body(FIELD_BEGIN, tracked('ins', instruction(' PAGE ')),
+                       instruction(' INCLUDETEXT "https://tracker.example/x" '), FIELD_END)),
+    docx(document=body(FIELD_BEGIN, tracked('del', instruction(' PAGE '), FIELD_SEPARATE),
+                       instruction(' INCLUDETEXT "https://tracker.example/x" '), FIELD_END)),
+    docx(document=body(FIELD_BEGIN, tracked('ins', field(' PAGE ')), instruction(' INCLUDETEXT "x" '), FIELD_END)),
+    docx(document=body(FIELD_BEGIN, *[tracked('ins', instruction(' PAGE ')) for _ in range(11)], FIELD_END)),
     docx(document=body(field(f'<w:fldSimple w:instr=" QUOTE &quot;INCLUDETEXT&quot; "><w:r><w:t>x</w:t></w:r></w:fldSimple>',
                              ' "https://tracker.example/x" '))),
     docx(document=body('<w:r><w:fldChar w:fldCharType="begin"/></w:r>'

@@ -75,7 +75,12 @@ SAFE_FIELDS = {'PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION', 'DATE', 'TIME', 'C
                'PRINTDATE', 'TOC', 'TC', 'TOA', 'TA', 'INDEX', 'XE', 'REF', 'PAGEREF', 'NOTEREF',
                'STYLEREF', 'SEQ', 'HYPERLINK', 'BIBLIOGRAPHY', 'CITATION', 'AUTHOR', 'TITLE', 'SUBJECT',
                'FILENAME', 'NUMWORDS', 'NUMCHARS', 'EQ', 'SYMBOL', 'FORMTEXT', 'FORMCHECKBOX',
-               'FORMDROPDOWN', 'LISTNUM'}
+               'FORMDROPDOWN', 'LISTNUM',
+               # Data kept for reference managers and document properties: nothing is fetched or run.
+               'ADDIN', 'DOCPROPERTY'}
+# Tracked changes: what is inside may or may not be there once the reader accepts or rejects it.
+REVISIONS = {WORD + name for name in ('ins', 'del', 'moveFrom', 'moveTo')}
+MAX_REVISED_SEGMENTS = 10
 MAX_PDF_NODES = 200_000
 
 
@@ -120,58 +125,80 @@ def unsafe_field(instruction: str) -> bool:
     return first not in SAFE_FIELDS and not first.startswith('=')
 
 
-def check_fields(root):
-    """Refuse fields that fetch outside content, even split across several runs.
+def field_is_unsafe(segments: list[tuple[str, str, bool]]) -> bool:
+    """Whether a complex field can become something other than a named, allowed field.
 
-    A complex field is judged on its own literal instruction. One whose name is
-    not written out is refused: an empty instruction, or a nested field placed
-    before the first literal word, lets Word compute the field name itself.
+    ``segments`` are the pieces of its instruction in document order: literal
+    text, or the place of a nested field, each marked when it sits in a tracked
+    change. A proofread document is delivered with its changes still pending,
+    so the field is judged in every combination of accepting or rejecting them.
+    A field whose name is not written out is refused: with no literal word, or
+    with a nested field before the first one, Word computes the name itself.
     """
+    optional = [index for index, segment in enumerate(segments) if segment[2]]
+    if len(optional) > MAX_REVISED_SEGMENTS:
+        return True
+    for mask in range(1 << len(optional)):
+        absent = {optional[bit] for bit in range(len(optional)) if mask >> bit & 1}
+        text = ''
+        for index, (kind, value, _) in enumerate(segments):
+            if index in absent:
+                continue
+            if kind == 'nested':
+                if not text.strip():
+                    return True
+            else:
+                text += value
+        if text.strip():
+            if unsafe_field(text):
+                return True
+        elif not optional:
+            return True
+    return False
+
+
+def check_fields(root):
+    """Refuse fields that fetch outside content, even split across runs or hidden in tracked changes."""
     open_fields: list[dict] = []
-
-    def judge(field: dict) -> None:
-        instruction = ''.join(field['parts'])
-        if field['computed_name'] or not instruction.strip() or unsafe_field(instruction):
-            refuse()
-
-    def names_parent() -> None:
-        # Anything that produces text before the parent's first literal word names the parent.
-        parent = open_fields[-1] if open_fields else None
-        if parent and parent['instruction'] and not ''.join(parent['parts']).strip():
-            parent['computed_name'] = True
-
-    for element in root.iter():
+    # Explicit stack, in document order: the depth of the XML is the uploader's choice.
+    stack = [(root, False)]
+    while stack:
+        element, revised = stack.pop()
         tag = element.tag
+        revised = revised or tag in REVISIONS
+        stack.extend((child, revised) for child in reversed(element))
+        top = open_fields[-1] if open_fields else None
         if tag == WORD + 'fldSimple':
             if unsafe_field(element.get(WORD + 'instr') or ''):
                 refuse()
-            names_parent()
+            if top and top['instruction']:
+                top['segments'].append(('nested', '', revised))
         elif tag in (WORD + 'instrText', WORD + 'delInstrText'):
-            # A deleted instruction comes back when the tracked change is rejected: same rule.
             text = element.text or ''
-            if open_fields:
+            if top:
                 # Text after "separate" is the displayed result, not an instruction.
-                if open_fields[-1]['instruction']:
-                    open_fields[-1]['parts'].append(text)
+                if top['instruction']:
+                    top['segments'].append(('text', text, revised or tag == WORD + 'delInstrText'))
             elif unsafe_field(text):
                 refuse()
         elif tag == WORD + 'fldChar':
             kind = element.get(WORD + 'fldCharType')
             if kind == 'begin':
-                names_parent()
-                open_fields.append({'parts': [], 'instruction': True, 'computed_name': False})
-            elif kind == 'separate' and open_fields:
-                if open_fields[-1]['instruction']:
-                    judge(open_fields[-1])
-                    open_fields[-1]['instruction'] = False
-            elif kind == 'end' and open_fields:
-                field = open_fields.pop()
-                if field['instruction']:
-                    judge(field)
+                if top and top['instruction']:
+                    top['segments'].append(('nested', '', revised))
+                open_fields.append({'instruction': True, 'segments': [], 'revised': revised})
+            elif kind in ('separate', 'end') and top:
+                if top['revised'] != revised:
+                    # The limits of the field would move with the reader's choice.
+                    refuse()
+                if top['instruction'] and field_is_unsafe(top['segments']):
+                    refuse()
+                top['instruction'] = False
+                if kind == 'end':
+                    open_fields.pop()
     # A field left open is judged as it stands.
-    for field in open_fields:
-        if field['instruction']:
-            judge(field)
+    if any(field['instruction'] and field_is_unsafe(field['segments']) for field in open_fields):
+        refuse()
 
 
 def docx_type(data: bytes) -> str | None:
