@@ -5,7 +5,7 @@ import hmac
 from html import escape
 from uuid import uuid4
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from app.core.config import settings
 from app.models.account_email import AccountEmail
@@ -26,23 +26,48 @@ def account_mail_allowed(user):
     return user.registration_origin not in {"seed", "demo"}
 
 
-async def queue_account_email(db, user, purpose):
+RESEND_WINDOW = timedelta(minutes=5)
+LIFETIME = {"verify": timedelta(hours=24), "reset": timedelta(minutes=30)}
+
+
+async def queue_account_email(db, user, purpose, language=None):
+    """Queue one link. Returns ``(state, retry_after_seconds)``.
+
+    ``state`` is "queued", "recent" (a link of this purpose went out less than five
+    minutes ago, nothing new is sent) or "skipped" (fixture accounts never get mail).
+    ``language`` is the reader's current interface language when the request
+    comes from a page; otherwise the language chosen at signup is used.
+    """
     if not account_mail_allowed(user):
-        return
+        return "skipped", 0
     now = datetime.now(UTC)
-    recent = await db.scalar(select(AccountEmail.id).where(
+    recent = await db.scalar(select(func.max(AccountEmail.created_at)).where(
         AccountEmail.user_id == user.id, AccountEmail.purpose == purpose,
-        AccountEmail.created_at > now - timedelta(minutes=5)).limit(1))
+        AccountEmail.created_at > now - RESEND_WINDOW))
     if recent:
-        return
-    exp = now + (timedelta(hours=24) if purpose == "verify" else timedelta(minutes=30))
+        return "recent", max(1, int((recent + RESEND_WINDOW - now).total_seconds()))
+    exp = now + LIFETIME[purpose]
+    attribution = user.registration_attribution or {}
+    if language not in MAIL_TEXT:
+        language = attribution.get("language") if attribution.get("language") in MAIL_TEXT else "en"
     row = AccountEmail(id=uuid4(), purpose=purpose, email=user.email, user_id=user.id, expires_at=exp)
     db.add(row)
     db.add(MailOutbox(kind=purpose, payload={
         "id": str(row.id), "purpose": purpose, "email": user.email, "expires": int(exp.timestamp()),
-        "language": (user.registration_attribution or {}).get("language", "en"),
-        "intent": (user.registration_attribution or {}).get("intent"),
+        "language": language,
+        "intent": attribution.get("intent"),
     }))
+    return "queued", int(RESEND_WINDOW.total_seconds())
+
+
+async def pending_verification(db, user):
+    """When the newest still-usable confirmation link was sent, and when another may be."""
+    now = datetime.now(UTC)
+    sent = await db.scalar(select(func.max(AccountEmail.created_at)).where(
+        AccountEmail.user_id == user.id, AccountEmail.purpose == "verify",
+        AccountEmail.used_at.is_(None), AccountEmail.expires_at > now, AccountEmail.email == user.email))
+    retry = max(0, int((sent + RESEND_WINDOW - now).total_seconds())) if sent else 0
+    return sent, retry
 
 
 # Titles double as descriptive link labels in plain-text and HTML messages.

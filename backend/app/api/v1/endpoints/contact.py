@@ -2,6 +2,7 @@
 from datetime import UTC, datetime, timedelta
 import hashlib
 import hmac
+import re
 
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
@@ -14,6 +15,7 @@ from app.models.mail import MailOutbox
 from app.services.mail_worker import contact_transport_available
 
 router = APIRouter()
+CONTROL = re.compile(r"[\x00-\x1f\x7f-\x9f\u2028\u2029]")
 
 
 class ContactMessage(BaseModel):
@@ -28,7 +30,9 @@ class ContactMessage(BaseModel):
     @field_validator("name", "subject")
     @classmethod
     def single_line(cls, value: str) -> str:
-        if not value.isprintable():
+        # Only control characters and line separators break a single line. Typographic
+        # spaces (the French non-breaking space before ":", "?") are ordinary text.
+        if CONTROL.search(value):
             raise ValueError("Enter a single line of text")
         return value
 
