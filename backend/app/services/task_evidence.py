@@ -7,6 +7,7 @@ import re
 import uuid
 import zipfile
 import zlib
+from collections import deque
 from pathlib import Path
 from urllib.parse import unquote
 from xml.etree import ElementTree
@@ -68,9 +69,14 @@ UNSAFE_PDF_TYPES = {'/EmbeddedFile', '/RichMedia', '/FileAttachment'}
 # A link may only go to a web address, a place in the document or a viewer command.
 SAFE_PDF_ACTIONS = {'/URI', '/GoTo', '/Named'}
 WORD = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
-# Field codes that fetch or run something when Word updates fields.
-UNSAFE_FIELDS = {'DDE', 'DDEAUTO', 'INCLUDETEXT', 'INCLUDEPICTURE', 'LINK', 'IMPORT', 'DATABASE'}
-STORY_PART = re.compile(r'^word/(document|header\d*|footer\d*|footnotes|endnotes|comments\w*|glossary/[^/]+)\.xml$')
+# Fields a document may contain: numbering, dates, references, indexes and properties.
+# Any other field (INCLUDE*, DDE*, LINK, IMPORT, DATABASE, MACROBUTTON…) refuses the file.
+SAFE_FIELDS = {'PAGE', 'NUMPAGES', 'SECTIONPAGES', 'SECTION', 'DATE', 'TIME', 'CREATEDATE', 'SAVEDATE',
+               'PRINTDATE', 'TOC', 'TC', 'TOA', 'TA', 'INDEX', 'XE', 'REF', 'PAGEREF', 'NOTEREF',
+               'STYLEREF', 'SEQ', 'HYPERLINK', 'BIBLIOGRAPHY', 'CITATION', 'AUTHOR', 'TITLE', 'SUBJECT',
+               'FILENAME', 'NUMWORDS', 'NUMCHARS', 'EQ', 'SYMBOL', 'FORMTEXT', 'FORMCHECKBOX',
+               'FORMDROPDOWN', 'LISTNUM'}
+MAX_PDF_NODES = 200_000
 
 
 def refuse():
@@ -108,7 +114,10 @@ def local(tag: str) -> str:
 
 def unsafe_field(instruction: str) -> bool:
     words = instruction.strip().split()
-    return bool(words) and words[0].upper() in UNSAFE_FIELDS
+    if not words:
+        return False
+    first = words[0].upper()
+    return first not in SAFE_FIELDS and not first.startswith('=')
 
 
 def check_fields(root):
@@ -119,11 +128,12 @@ def check_fields(root):
         if tag == WORD + 'fldSimple' and unsafe_field(element.get(WORD + 'instr') or ''):
             refuse()
         elif tag == WORD + 'instrText':
+            # Each field is judged on its own whole instruction, inner fields separately.
             text = element.text or ''
-            if unsafe_field(text):
-                refuse()
             if open_fields:
                 open_fields[-1].append(text)
+            elif unsafe_field(text):
+                refuse()
         elif tag == WORD + 'fldChar':
             kind = element.get(WORD + 'fldCharType')
             if kind == 'begin':
@@ -174,7 +184,8 @@ def docx_type(data: bytes) -> str | None:
                             refuse()
                         if local(element.tag) == 'Override' and part_key(element.get('PartName') or '') == 'word/document.xml':
                             main_type = kind
-                elif STORY_PART.match(key):
+                elif key.endswith('.xml'):
+                    # Any part can be wired in by a relationship: every one is checked whole.
                     check_fields(parse_xml(archive, info, MAX_STORY_PART_BYTES))
                 elif key.endswith('.rels'):
                     for element in parse_xml(archive, info).iter():
@@ -192,34 +203,61 @@ def docx_type(data: bytes) -> str | None:
     return DOCX
 
 
-def resolved(value):
-    from pypdf.generic import IndirectObject
-    return value.get_object() if isinstance(value, IndirectObject) else value
+class PdfWalk:
+    """One bounded traversal: each indirect object is checked once per role, total work capped.
 
+    References are queued rather than followed recursively, so neither a long chain nor a
+    cycle nor a wide fan-out of references can multiply the work or the recursion depth.
+    """
 
-def scan_pdf_value(value, depth=0, action=False):
-    from pypdf.generic import ArrayObject, DictionaryObject
-    if depth > 64:
-        refuse()
-    if isinstance(value, DictionaryObject):
-        kind = resolved(value.get('/S'))
-        if (action or resolved(value.get('/Type')) == '/Action') and '/S' in value and kind not in SAFE_PDF_ACTIONS:
+    def __init__(self):
+        self.visited: set[tuple[int, int, bool]] = set()
+        self.queue: deque = deque()
+        self.nodes = 0
+
+    @staticmethod
+    def name(value):
+        # Names compared below may be stored as separate objects; read them without walking.
+        from pypdf.generic import IndirectObject
+        return value.get_object() if isinstance(value, IndirectObject) else value
+
+    def follow(self, value, depth, action):
+        from pypdf.generic import IndirectObject
+        if isinstance(value, IndirectObject):
+            self.queue.append((value, action))
+        else:
+            self.scan(value, depth + 1, action)
+
+    def scan(self, value, depth=0, action=False):
+        from pypdf.generic import ArrayObject, DictionaryObject
+        self.nodes += 1
+        if depth > 64 or self.nodes > MAX_PDF_NODES:
             refuse()
-        if kind in UNSAFE_PDF_ACTIONS:
-            refuse()
-        if resolved(value.get('/Type')) in UNSAFE_PDF_TYPES or resolved(value.get('/Subtype')) in UNSAFE_PDF_TYPES:
-            refuse()
-        for key, item in value.items():
-            if key in UNSAFE_PDF_KEYS:
+        if isinstance(value, DictionaryObject):
+            kind = self.name(value.get('/S'))
+            if (action or self.name(value.get('/Type')) == '/Action') and '/S' in value and kind not in SAFE_PDF_ACTIONS:
                 refuse()
-            if key in ('/A', '/Next'):
-                # An action is checked where it is used, even when stored as a separate object.
-                scan_pdf_value(resolved(item), depth + 1, action=True)
-            else:
-                scan_pdf_value(item, depth + 1)
-    elif isinstance(value, ArrayObject):
-        for item in value:
-            scan_pdf_value(resolved(item) if action else item, depth + 1, action)
+            if kind in UNSAFE_PDF_ACTIONS:
+                refuse()
+            if self.name(value.get('/Type')) in UNSAFE_PDF_TYPES or self.name(value.get('/Subtype')) in UNSAFE_PDF_TYPES:
+                refuse()
+            for key in value:
+                if key in UNSAFE_PDF_KEYS:
+                    refuse()
+                # An action is checked as an action where it is used, even stored as a separate object.
+                self.follow(value.raw_get(key), depth, action=key in ('/A', '/Next'))
+        elif isinstance(value, ArrayObject):
+            for item in list.__iter__(value):
+                self.follow(item, depth, action)
+
+    def drain(self):
+        while self.queue:
+            reference, action = self.queue.popleft()
+            key = (reference.idnum, reference.generation, action)
+            if key in self.visited:
+                continue
+            self.visited.add(key)
+            self.scan(reference.get_object(), 0, action)
 
 
 def pdf_is_plain(data: bytes) -> None:
@@ -235,10 +273,11 @@ def pdf_is_plain(data: bytes) -> None:
         ids |= {(number, 0) for number in reader.xref_objStm}
         if len(ids) > MAX_PDF_OBJECTS:
             refuse()
-        scan_pdf_value(trailer)
-        scan_pdf_value(trailer['/Root'].get_object())
+        walk = PdfWalk()
+        walk.scan(trailer)
         for number, generation in sorted(ids):
-            scan_pdf_value(IndirectObject(number, generation, reader).get_object())
+            walk.queue.append((IndirectObject(number, generation, reader), False))
+        walk.drain()
     except HTTPException:
         raise
     except Exception:  # noqa: BLE001 - a PDF we cannot read completely is refused.

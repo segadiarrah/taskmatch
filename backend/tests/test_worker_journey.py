@@ -238,7 +238,9 @@ def body(*runs):
 
 
 def field(*instructions):
-    parts = ''.join(f'<w:r><w:instrText xml:space="preserve">{i}</w:instrText></w:r>' for i in instructions)
+    # Markup (a nested field) is inserted as is; text becomes instruction runs.
+    parts = ''.join(i if i.startswith('<') else f'<w:r><w:instrText xml:space="preserve">{i}</w:instrText></w:r>'
+                    for i in instructions)
     return (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r>{parts}'
             '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
             '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
@@ -260,6 +262,12 @@ def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED, docume
 PLAIN_PDF = pdf([])
 
 
+def fan_out(first, count):
+    """Actions that all point at all the others: exponential work without a visited set."""
+    everyone = b' '.join(b'%d 0 R' % n for n in range(first, first + count))
+    return [b'<< /S /URI /URI (https://example.org) /Next [' + everyone + b'] >>' for _ in range(count)]
+
+
 async def test_writers_can_attach_pdf_and_word_documents(market):
     from test_task_evidence import assigned
     task = await assigned(market)
@@ -267,6 +275,12 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
                 (pdf_object_stream(b'<< /Title (Relecture) >>'), 'application/pdf'),
                 (pdf([b'<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /URI /URI (https://example.org) >> >>',
                       b'<< /Type /StructElem /S /P >>']), 'application/pdf'),
+                # Wide fan-out and a reference cycle: each object is checked once, so this stays quick.
+                (pdf([b'<< /Type /Annot /Subtype /Link /A 5 0 R >>', *fan_out(5, 40)]), 'application/pdf'),
+                (pdf([b'<< /Type /Annot /Subtype /Link /A 5 0 R >>', b'<< /S /GoTo /D [3 0 R /Fit] /Next 6 0 R >>',
+                      b'<< /S /GoTo /D [3 0 R /Fit] /Next 5 0 R >>']), 'application/pdf'),
+                (docx(document=body(field(' = ', field(' PAGE '), ' + 1 '), field('HYPERLINK "https://example.org"'))),
+                 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'),
                 (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
     for data, kind in accepted:
         # The uploaded name and type are ignored; ours are served, always as an attachment.
@@ -307,6 +321,11 @@ def utf16(text):
     docx({'word/header1.xml': body(field('INCLUDEPICTURE "https://tracker.example/p.png" \\d'))}),
     docx({'word/footnotes.xml': body(field('LINK Excel.Sheet "C:\\\\x.xlsx"'))}),
     docx(document=body(field('  ', 'DDE', ' Excel "x" '))),
+    # Only known harmless fields are accepted, in any part, nested ones judged on their own.
+    docx(document=body(field('MACROBUTTON Run "Click"'))),
+    docx(document=body(field(' IF 1 = 1 ', field('PAGE'), ' "x" '))),
+    docx(document=body(field(' = ', field('LINK Excel.Sheet "x"'), ' + 1 '))),
+    docx({'word/anything/part.xml': body(field('LINK Excel.Sheet "C:\\\\x.xlsx"'))}),
     docx(document=f'<w:document xmlns:w="{W}"><w:body><w:t>' + base64.b64encode(os.urandom(8 * 1024 * 1024)).decode()
          + '</w:t></w:body></w:document>', compression=zipfile.ZIP_DEFLATED),
     docx({'../outside.xml': '<x/>'}),
@@ -329,6 +348,8 @@ def utf16(text):
     pdf([b'<< /Type /Annot /Subtype 5 0 R /Rect [0 0 1 1] >>', b'/FileAttachment']),
     pdf([b'<< /Type /Filespec /F (invoice.exe) /EF << /F 5 0 R >> >>', b'<< /Length 0 >>\nstream\n\nendstream']),
     encrypted_pdf(),
+    # Too much to walk: refused rather than inspected partially.
+    pdf([b'[' + b'0 ' * 200_001 + b']']),
     b'%PDF-1.7\nnot really a pdf',
 ])
 async def test_active_or_oversized_documents_are_refused(market, data):
