@@ -30,12 +30,16 @@ DOCUMENT_TYPES = {'application/pdf': 'pdf', DOCX: 'docx'}
 FILE_TYPES = {**PHOTO_TYPES, **DOCUMENT_TYPES}
 
 
-# Document checks are hardening, not a guarantee. They refuse what we can recognize as
-# active or outside content after parsing the file the way a reader would; they do not
-# sandbox the reader. Files are stored privately and always served as attachments with
-# our own content type and `nosniff`, and the recipient is told who provided them.
+# Document checks are defence in depth, not a guarantee. They refuse what we can
+# recognize as active or outside content after parsing the file the way a reader
+# would; they do not sandbox the reader and other tricks may remain (residual risk,
+# accepted). The controls that matter are elsewhere: files are stored privately,
+# always served as attachments with our own content type and `nosniff`, never
+# inline, and the recipient is told the file comes from the other participant.
 MAX_ZIP_ENTRIES = 300
 MAX_XML_PART_BYTES = 1024 * 1024
+# Text parts (body, headers, notes) can be long; they are read whole or the file is refused.
+MAX_STORY_PART_BYTES = 10 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 MAX_COMPRESSION_RATIO = 100
 MAX_PDF_OBJECTS = 20_000
@@ -58,8 +62,15 @@ UNSAFE_PARTS = ('word/embeddings/', 'activex', 'oleobject', 'vbaproject', 'vbada
 UNSAFE_CONTENT_TYPES = ('macroenabled', 'template', 'vbaproject', 'activex', 'oleobject')
 XML_ENCODING = re.compile(rb'^\s*<\?xml[^>]*?encoding\s*=\s*["\']([^"\']*)["\']')
 UNSAFE_PDF_KEYS = {'/JS', '/JavaScript', '/Launch', '/EmbeddedFile', '/EmbeddedFiles', '/RichMedia',
-                   '/XFA', '/OpenAction', '/AA'}
+                   '/XFA', '/OpenAction', '/AA', '/EF', '/RF'}
 UNSAFE_PDF_ACTIONS = {'/JavaScript', '/Launch', '/SubmitForm', '/ImportData', '/GoToR', '/GoToE'}
+UNSAFE_PDF_TYPES = {'/EmbeddedFile', '/RichMedia', '/FileAttachment'}
+# A link may only go to a web address, a place in the document or a viewer command.
+SAFE_PDF_ACTIONS = {'/URI', '/GoTo', '/Named'}
+WORD = '{http://schemas.openxmlformats.org/wordprocessingml/2006/main}'
+# Field codes that fetch or run something when Word updates fields.
+UNSAFE_FIELDS = {'DDE', 'DDEAUTO', 'INCLUDETEXT', 'INCLUDEPICTURE', 'LINK', 'IMPORT', 'DATABASE'}
+STORY_PART = re.compile(r'^word/(document|header\d*|footer\d*|footnotes|endnotes|comments\w*|glossary/[^/]+)\.xml$')
 
 
 def refuse():
@@ -70,11 +81,11 @@ def part_key(name: str) -> str:
     return unquote(name).replace('\\', '/').lstrip('/').lower()
 
 
-def parse_xml(archive, info):
-    """Read one small XML part as plain UTF-8 without declarations that change its meaning."""
+def parse_xml(archive, info, limit=MAX_XML_PART_BYTES):
+    """Read one bounded XML part as plain UTF-8 without declarations that change its meaning."""
     with archive.open(info) as part:
-        content = part.read(MAX_XML_PART_BYTES + 1)
-    if len(content) > MAX_XML_PART_BYTES:
+        content = part.read(limit + 1)
+    if len(content) > limit:
         refuse()
     if content.startswith((b'\xff\xfe', b'\xfe\xff', b'\x00\x00\xfe\xff')) or b'\x00' in content:
         refuse()
@@ -93,6 +104,39 @@ def parse_xml(archive, info):
 
 def local(tag: str) -> str:
     return tag.rsplit('}', 1)[-1]
+
+
+def unsafe_field(instruction: str) -> bool:
+    words = instruction.strip().split()
+    return bool(words) and words[0].upper() in UNSAFE_FIELDS
+
+
+def check_fields(root):
+    """Refuse fields that fetch outside content, even split across several runs."""
+    open_fields: list[list[str]] = []
+    for element in root.iter():
+        tag = element.tag
+        if tag == WORD + 'fldSimple' and unsafe_field(element.get(WORD + 'instr') or ''):
+            refuse()
+        elif tag == WORD + 'instrText':
+            text = element.text or ''
+            if unsafe_field(text):
+                refuse()
+            if open_fields:
+                open_fields[-1].append(text)
+        elif tag == WORD + 'fldChar':
+            kind = element.get(WORD + 'fldCharType')
+            if kind == 'begin':
+                open_fields.append([])
+            elif kind in ('separate', 'end') and open_fields:
+                if unsafe_field(''.join(open_fields[-1])):
+                    refuse()
+                if kind == 'end':
+                    open_fields.pop()
+                else:
+                    open_fields[-1] = []
+    if any(unsafe_field(''.join(parts)) for parts in open_fields):
+        refuse()
 
 
 def docx_type(data: bytes) -> str | None:
@@ -130,6 +174,8 @@ def docx_type(data: bytes) -> str | None:
                             refuse()
                         if local(element.tag) == 'Override' and part_key(element.get('PartName') or '') == 'word/document.xml':
                             main_type = kind
+                elif STORY_PART.match(key):
+                    check_fields(parse_xml(archive, info, MAX_STORY_PART_BYTES))
                 elif key.endswith('.rels'):
                     for element in parse_xml(archive, info).iter():
                         if local(element.tag) != 'Relationship':
@@ -146,20 +192,34 @@ def docx_type(data: bytes) -> str | None:
     return DOCX
 
 
-def scan_pdf_value(value, depth=0):
+def resolved(value):
+    from pypdf.generic import IndirectObject
+    return value.get_object() if isinstance(value, IndirectObject) else value
+
+
+def scan_pdf_value(value, depth=0, action=False):
     from pypdf.generic import ArrayObject, DictionaryObject
     if depth > 64:
         refuse()
     if isinstance(value, DictionaryObject):
+        kind = resolved(value.get('/S'))
+        if (action or resolved(value.get('/Type')) == '/Action') and '/S' in value and kind not in SAFE_PDF_ACTIONS:
+            refuse()
+        if kind in UNSAFE_PDF_ACTIONS:
+            refuse()
+        if resolved(value.get('/Type')) in UNSAFE_PDF_TYPES or resolved(value.get('/Subtype')) in UNSAFE_PDF_TYPES:
+            refuse()
         for key, item in value.items():
-            if key in UNSAFE_PDF_KEYS or (key == '/S' and item in UNSAFE_PDF_ACTIONS):
+            if key in UNSAFE_PDF_KEYS:
                 refuse()
-            if key == '/Type' and item in ('/EmbeddedFile', '/RichMedia'):
-                refuse()
-            scan_pdf_value(item, depth + 1)
+            if key in ('/A', '/Next'):
+                # An action is checked where it is used, even when stored as a separate object.
+                scan_pdf_value(resolved(item), depth + 1, action=True)
+            else:
+                scan_pdf_value(item, depth + 1)
     elif isinstance(value, ArrayObject):
         for item in value:
-            scan_pdf_value(item, depth + 1)
+            scan_pdf_value(resolved(item) if action else item, depth + 1, action)
 
 
 def pdf_is_plain(data: bytes) -> None:

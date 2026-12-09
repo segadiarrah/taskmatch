@@ -1,5 +1,7 @@
 """First-user worker journey: review loop, opportunities, pay shown, release and documents."""
+import base64
 import io
+import os
 import uuid
 import zipfile
 import zlib
@@ -228,12 +230,27 @@ DOC_RELS = rels(f'Type="{NS}styles" Target="styles.xml"',
                 f'Type="{NS}hyperlink" Target="https://example.org/source" TargetMode="External"')
 
 
-def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED, document_rels=DOC_RELS):
+W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main'
+
+
+def body(*runs):
+    return f'<w:document xmlns:w="{W}"><w:body><w:p>{"".join(runs)}</w:p></w:body></w:document>'
+
+
+def field(*instructions):
+    parts = ''.join(f'<w:r><w:instrText xml:space="preserve">{i}</w:instrText></w:r>' for i in instructions)
+    return (f'<w:r><w:fldChar w:fldCharType="begin"/></w:r>{parts}'
+            '<w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t>1</w:t></w:r>'
+            '<w:r><w:fldChar w:fldCharType="end"/></w:r>')
+
+
+def docx(extra=None, types=CONTENT_TYPES, compression=zipfile.ZIP_STORED, document_rels=DOC_RELS,
+         document=body('<w:r><w:t>Bonjour</w:t></w:r>', field(' PAGE '))):
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, 'w', compression) as archive:
         archive.writestr('[Content_Types].xml', types)
         archive.writestr('_rels/.rels', ROOT_RELS)
-        archive.writestr('word/document.xml', '<w:document/>')
+        archive.writestr('word/document.xml', document)
         archive.writestr('word/_rels/document.xml.rels', document_rels)
         for name, value in (extra or {}).items():
             archive.writestr(name, value)
@@ -248,6 +265,8 @@ async def test_writers_can_attach_pdf_and_word_documents(market):
     task = await assigned(market)
     accepted = ((PLAIN_PDF, 'application/pdf'),
                 (pdf_object_stream(b'<< /Title (Relecture) >>'), 'application/pdf'),
+                (pdf([b'<< /Type /Annot /Subtype /Link /Rect [0 0 1 1] /A << /S /URI /URI (https://example.org) >> >>',
+                      b'<< /Type /StructElem /S /P >>']), 'application/pdf'),
                 (docx(), 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'))
     for data, kind in accepted:
         # The uploaded name and type are ignored; ours are served, always as an attachment.
@@ -281,7 +300,15 @@ def utf16(text):
     docx(document_rels='<?xml version="1.0" encoding="ISO-8859-1"?>' + DOC_RELS),
     docx(document_rels='<!DOCTYPE r [<!ENTITY t "External">]>' + DOC_RELS),
     docx({'word/_rels/Document.xml.rels': rels(f'Type="{NS}attachedTemplate" Target="x"')}),
-    docx({'word/%64ocument.xml': '<w:document/>'}),
+    docx({'word/%64ocument.xml': body()}),
+    # Word fields that fetch outside content, also split across runs, in notes or headers.
+    docx(document=body(field(' INCLUDE', 'TEXT "https://tracker.example/x" '))),
+    docx(document=body(f'<w:fldSimple w:instr=" ddeauto c:\\\\windows\\\\calc.exe "><w:r><w:t>x</w:t></w:r></w:fldSimple>')),
+    docx({'word/header1.xml': body(field('INCLUDEPICTURE "https://tracker.example/p.png" \\d'))}),
+    docx({'word/footnotes.xml': body(field('LINK Excel.Sheet "C:\\\\x.xlsx"'))}),
+    docx(document=body(field('  ', 'DDE', ' Excel "x" '))),
+    docx(document=f'<w:document xmlns:w="{W}"><w:body><w:t>' + base64.b64encode(os.urandom(8 * 1024 * 1024)).decode()
+         + '</w:t></w:body></w:document>', compression=zipfile.ZIP_DEFLATED),
     docx({'../outside.xml': '<x/>'}),
     docx({'word\\_rels\\x.rels': '<x/>'}),
     # Size: a tiny upload that would inflate far beyond any limit, oversized XML, too many parts.
@@ -296,6 +323,11 @@ def utf16(text):
     pdf([b'<< /Names << /EmbeddedFiles 5 0 R >> >>']),
     pdf_object_stream(b'<< /S /JavaScript /JS (app.alert(1)) >>'),
     pdf_object_stream(b'<< /Type /Annot /AA << /O 7 0 R >> >>'),
+    # Names stored as separate objects are resolved before they are compared.
+    pdf([b'<< /Type /Annot /Subtype /Link /A 5 0 R >>', b'<< /S 6 0 R >>', b'/JavaScript']),
+    pdf([b'<< /Type /Annot /Subtype /Link /A << /S /Hide /T (x) >> >>']),
+    pdf([b'<< /Type /Annot /Subtype 5 0 R /Rect [0 0 1 1] >>', b'/FileAttachment']),
+    pdf([b'<< /Type /Filespec /F (invoice.exe) /EF << /F 5 0 R >> >>', b'<< /Length 0 >>\nstream\n\nendstream']),
     encrypted_pdf(),
     b'%PDF-1.7\nnot really a pdf',
 ])
