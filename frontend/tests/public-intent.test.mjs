@@ -108,3 +108,16 @@ test("returning workers land on their worker space whatever the login path", () 
   // A role mismatch falls back to the worker home, not to the client dashboard.
   assert.equal(postAuthDestination("client", "executor", { accountIntent: "work" }), "/human-tasks?view=work");
 });
+
+test("a return path that normalises to another site is refused", () => {
+  const { safeNextPath } = module.exports;
+  for (const value of [
+    "/.//evil.example", "/x/..//evil.example", "//evil.example", "/\\evil.example", "/%2f/evil.example", "/%2F/evil.example",
+    "/%5cevil.example", "/%5Cevil.example", "/%2e%2e//evil.example", "/x/%2E/y", "https://evil.example", "javascript:alert(1)",
+    "/client/\tjobs", "/client\n/jobs", "", "/.", "/x/..", "/./client", "/x/../client",
+  ]) {
+    assert.equal(safeNextPath(value), null, JSON.stringify(value));
+    assert.equal(postAuthDestination("client", null, { next: value }), "/client", JSON.stringify(value));
+  }
+  for (const path of ["/human-tasks?view=profile", "/client/jobs/123#quote", "/client/jobs/v1.2"]) assert.equal(safeNextPath(path), path);
+});
