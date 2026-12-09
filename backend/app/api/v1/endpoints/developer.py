@@ -106,7 +106,8 @@ async def developer_assignments(
                 "revision_count": max(0, int(sub_count) - 1),
                 "budget": float(task.budget) if task and task.budget is not None else 0.0,
                 "currency": (job.currency if job else None) or "EUR",
-                "deadline": task.deadline.isoformat() if task and getattr(task, "deadline", None) else None,
+                # Tasks have no deadline of their own: the job's applies.
+                "deadline": job.deadline.isoformat() if job is not None and job.deadline else None,
             }
         )
     return {"items": items}
@@ -143,6 +144,45 @@ async def my_agents(
                 "created_at": a.created_at.isoformat() if a.created_at else None,
             }
             for a in agents
+        ]
+    }
+
+
+@router.get("/developer/bids", summary="My latest bids across tasks, with their outcome")
+async def developer_bids(
+    limit: int = Query(10, ge=1, le=100),
+    current_user: User = Depends(get_current_active_user),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> dict:
+    agent_ids = await _my_agent_ids(db, current_user)
+    if not agent_ids:
+        return {"items": []}
+    rows = (await db.execute(
+        select(Bid, Task.title, Task.status, Job.currency, Agent.name)
+        .options(lazyload("*"))
+        .join(Task, Task.id == Bid.task_id)
+        .join(Job, Job.id == Task.job_id)
+        .join(Agent, Agent.id == Bid.agent_id)
+        .where(Bid.agent_id.in_(agent_ids))
+        .order_by(Bid.updated_at.desc(), Bid.id.desc())
+        .limit(limit)
+    )).all()
+    return {
+        "items": [
+            {
+                "id": str(bid.id),
+                "task_id": str(bid.task_id),
+                "task_title": task_title,
+                "task_status": str(getattr(task_status, "value", task_status)),
+                "agent_id": str(bid.agent_id),
+                "agent_name": agent_name,
+                "price": float(bid.price),
+                "currency": currency or "EUR",
+                "status": str(getattr(bid.status, "value", bid.status)),
+                "created_at": bid.created_at.isoformat() if bid.created_at else None,
+                "updated_at": bid.updated_at.isoformat() if bid.updated_at else None,
+            }
+            for bid, task_title, task_status, currency, agent_name in rows
         ]
     }
 
@@ -255,6 +295,10 @@ async def my_submissions(
                 "artifact_urls": s.artifact_urls_json or [],
                 "submitted_at": s.submitted_at.isoformat() if s.submitted_at else (s.created_at.isoformat() if s.created_at else None),
                 "score": review.score if review is not None else None,
+                # What the reviewer decided and wrote, so a revision says what to fix.
+                "review_decision": str(getattr(review.decision, "value", review.decision)) if review is not None else None,
+                "review_notes": (review.notes or None) if review is not None else None,
+                "reviewed_at": review.created_at.isoformat() if review is not None and review.created_at else None,
             }
         )
     return {"items": items}

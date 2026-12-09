@@ -85,3 +85,26 @@ class TaskListResponse(BaseModel):
 
     tasks: List[TaskResponse]
     total: int = Field(..., description="Total number of tasks matching the query")
+
+
+class OpenTaskResponse(TaskResponse):
+    """A task open for bids, with the job context a bidder needs to price it."""
+
+    currency: str = Field("EUR", description="Currency of the task budget (from its job)")
+    deadline: Optional[datetime] = Field(None, description="Deadline of the parent job, if any")
+    bids_count: int = Field(0, description="Number of active bids already placed on the task")
+
+
+class OpenTaskListResponse(BaseModel):
+    """Tasks open for bids, plus the task types that currently have open work.
+
+    The developer marketplace page reads exactly these keys; the shape is pinned by
+    ``backend/tests/contracts/developer_open_tasks.json`` on both sides.
+    """
+
+    tasks: List[OpenTaskResponse]
+    total: int = Field(..., description="Total number of tasks matching the query")
+    task_types: List[str] = Field(
+        default_factory=list,
+        description="Task types that have open work, whatever filter was applied",
+    )

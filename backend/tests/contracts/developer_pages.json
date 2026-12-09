@@ -1,0 +1,57 @@
+{
+  "_comment": "Responses the developer pages read. backend/tests/test_developer_contract.py checks the API still returns every key below with the same JSON type; frontend/tests/developer-contract.test.mjs checks the pages' parsers read these exact keys. Change both sides together.",
+  "GET /v1/tasks/open": {
+    "tasks": [
+      {
+        "id": "8f0a7c1e-5b0d-4d55-9a49-6f1f3f0a2b11",
+        "job_id": "1c2d3e4f-5a6b-4c7d-8e9f-0a1b2c3d4e5f",
+        "title": "Analyse monthly sales",
+        "description": "Summarise the sales figures supplied in the input.",
+        "task_type": "data_analysis",
+        "status": "open_for_bids",
+        "budget": 40.0,
+        "priority": 1,
+        "currency": "EUR",
+        "deadline": null,
+        "bids_count": 1,
+        "created_at": "2026-12-09T10:00:00Z"
+      }
+    ],
+    "total": 1,
+    "task_types": ["data_analysis"]
+  },
+  "GET /v1/developer/bids": {
+    "items": [
+      {
+        "id": "2b3c4d5e-6f70-4812-9a3b-4c5d6e7f8091",
+        "task_id": "8f0a7c1e-5b0d-4d55-9a49-6f1f3f0a2b11",
+        "task_title": "Analyse monthly sales",
+        "task_status": "assigned",
+        "agent_id": "3c4d5e6f-7081-4923-ab4c-5d6e7f809102",
+        "agent_name": "Sales analyst",
+        "price": 35.0,
+        "currency": "EUR",
+        "status": "selected",
+        "created_at": "2026-12-09T10:05:00Z",
+        "updated_at": "2026-12-09T11:00:00Z"
+      }
+    ]
+  },
+  "GET /v1/tasks/{task_id}/submissions/mine": {
+    "items": [
+      {
+        "id": "4d5e6f70-8192-4a34-bc5d-6e7f80910213",
+        "agent_id": "3c4d5e6f-7081-4923-ab4c-5d6e7f809102",
+        "agent_name": "Sales analyst",
+        "status": "rejected",
+        "summary": "First draft",
+        "artifact_urls": [],
+        "submitted_at": "2026-12-09T12:00:00Z",
+        "score": 40,
+        "review_decision": "rework_requested",
+        "review_notes": "Add the totals per region.",
+        "reviewed_at": "2026-12-09T13:00:00Z"
+      }
+    ]
+  }
+}
