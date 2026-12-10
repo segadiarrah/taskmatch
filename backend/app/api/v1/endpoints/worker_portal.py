@@ -66,7 +66,14 @@ async def missions(view: Literal['request', 'work', 'review'] = 'request',
                             Task.status.not_in(('approved', 'cancelled')))
     total = await db.scalar(select(func.count()).select_from(query.subquery()))
     rows = (await db.scalars(query.order_by(Task.created_at.desc(), Task.id.desc()).offset(skip).limit(limit))).all()
-    return {'items': [{**t.human_contract_json, 'status': t.status, 'policy_status': t.human_policy_status}
+    held = {}
+    if view == 'review':
+        from app.services.auto_review import held_missions
+        held = await held_missions(db, [t.id for t in rows])
+    return {'items': [{**t.human_contract_json, 'status': t.status, 'policy_status': t.human_policy_status,
+                       **({'review_hold': {'concerns': held[str(t.id)].get('concerns') or [],
+                                           'reason': held[str(t.id)].get('reason') or ''}}
+                          if str(t.id) in held else {})}
                       for t in rows], 'total': total, 'skip': skip, 'limit': limit}
 
 

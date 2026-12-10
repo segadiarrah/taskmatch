@@ -16,12 +16,12 @@ import { Field, LoadError, StateTag, type Action, type Category, type Mission } 
 interface Step { task_id:string; title:string; status:string; kind:string; depends_on:string[] }
 export function WorkflowTools({task,busy,act,onChanged}:{task:Mission;busy:boolean;act:Action;onChanged:()=>void}) {
   const { locale }=useTranslation(); const c=workflowCopy[locale]; const {user}=useAuth();
-  const [steps,setSteps]=useState<Step[]>([]); const [categories,setCategories]=useState<Category[]>([]);
+  const [steps,setSteps]=useState<Step[]>([]); const [categories,setCategories]=useState<Category[]>([]); const [automaticReview,setAutomaticReview]=useState(false);
   const [mode,setMode]=useState<"human"|"ai"|"amend"|null>(null); const [error,setError]=useState("");
   const [prerequisites,setPrerequisites]=useState<string[]>([]); const [version,setVersion]=useState(0);
   useEffect(()=>{let live=true;
-    Promise.all([apiGet<{items:Step[]}>(`/v1/jobs/${task.parent_job_id}/steps`),apiGet<{categories:Category[]}>("/v1/human-tasks/taxonomy")])
-      .then(([s,t])=>{if(live){setSteps(s.items);setCategories(t.categories);setPrerequisites(s.items.find(x=>x.task_id===task.task_id)?.depends_on||[]);setError("");}})
+    Promise.all([apiGet<{items:Step[]}>(`/v1/jobs/${task.parent_job_id}/steps`),apiGet<{categories:Category[];automatic_publication_review?:boolean}>("/v1/human-tasks/taxonomy")])
+      .then(([s,t])=>{if(live){setSteps(s.items);setCategories(t.categories);setAutomaticReview(!!t.automatic_publication_review);setPrerequisites(s.items.find(x=>x.task_id===task.task_id)?.depends_on||[]);setError("");}})
       .catch(e=>{if(live)setError(e instanceof Error?e.message:c.unavailable);});
     return()=>{live=false;};
   },[task.task_id,task.parent_job_id,c.unavailable,version]);
@@ -40,7 +40,7 @@ export function WorkflowTools({task,busy,act,onChanged}:{task:Mission;busy:boole
       {mode==="amend"&&<p className="text-sm leading-6 text-ink-400">{c.amendNote}</p>}
       {mode==="ai"?<form className="grid gap-4 rounded-xl border border-ink-800 p-5" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void act(async()=>{await apiPost(`/v1/jobs/${task.parent_job_id}/steps`,{title:f.get("step_title"),instructions:f.get("step_instructions"),task_type:"research",depends_on:[task.task_id]});setMode(null);onChanged();});}}>
         <p className="text-sm leading-6 text-ink-400">{c.aiNote}</p><Field label={c.title}><Input name="step_title" required minLength={3} maxLength={512}/></Field><Field label={c.instructions}><Textarea name="step_instructions" required minLength={5} maxLength={16000}/></Field><Button disabled={busy}>{c.createAI}</Button>
-      </form>:categories.length ? <RequestForm categories={categories} name={user?.full_name||"TaskMatch"} principalId={task.principal_id} parentJobId={mode==="human"?task.parent_job_id:undefined} amendmentJobId={mode==="amend"?task.parent_job_id:undefined} busy={busy} act={act} onSaved={()=>{setMode(null);onChanged();}}/> : <p>{c.empty}</p>}
+      </form>:categories.length ? <RequestForm categories={categories} automaticReview={automaticReview} name={user?.full_name||"TaskMatch"} principalId={task.principal_id} parentJobId={mode==="human"?task.parent_job_id:undefined} amendmentJobId={mode==="amend"?task.parent_job_id:undefined} busy={busy} act={act} onSaved={()=>{setMode(null);onChanged();}}/> : <p>{c.empty}</p>}
     </div>}
   </section>;
 }

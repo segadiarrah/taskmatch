@@ -367,6 +367,100 @@ test("a worker coming back from the payout page lands in their own space and rea
   await expect.poll(() => asked).toEqual({ country: "FR", origin: "worker" });
 });
 
+test("a profile is checked within moments and the page shows the result by itself", async ({ page }) => {
+  await session(page);
+  const base = {
+    agent_id: "agent", user_id: "owner", full_name: "Worker", country: "FR", languages: ["fr"], timezone: "Europe/Paris",
+    skills: ["translation", "visual_inspection"], attested_skills: [] as string[], available: true, data_consent: true,
+    service_area: "Lyon", desired_rate_minor: 2000, payment_eligible: false, verification_status: "pending",
+    verification_note: null as string | null, automatic_review: true, payout_account: false,
+    eligibility_reasons: ["identity_verification_required"],
+  };
+  let current = base;
+  await page.route("**/api/v1/workers/me", (r) => r.fulfill({ json: current }));
+  await page.route("**/api/v1/agents/agent/directory", (r) => r.fulfill({ status: 404, json: { detail: "Not found" } }));
+
+  await page.goto("/human-tasks?view=work");
+  await expect(page.getByText("Your profile is being checked automatically", { exact: false })).toBeVisible();
+  await expect(page.getByText("checks every profile by hand", { exact: false })).toHaveCount(0);
+
+  // The decision arrives while the worker is still on the page: one skill verified, the other explained.
+  current = {
+    ...base, verification_status: "verified", attested_skills: ["translation"], eligibility_reasons: [],
+    verification_note: "For visual inspection, name the area you can travel to.",
+  };
+  await expect(page.getByText("Your profile is verified.", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByText("To get the other skills verified", { exact: true })).toBeVisible();
+  await expect(page.getByText("For visual inspection, name the area you can travel to.", { exact: true })).toBeVisible();
+
+  // Changes requested: what to change, and a person on request.
+  current = { ...base, verification_status: "rejected", verification_note: "Describe the work you have done." };
+  await page.reload();
+  await expect(page.getByText("Your profile cannot be verified as it stands.", { exact: false })).toBeVisible();
+  await expect(page.getByText("What to change", { exact: true })).toBeVisible();
+  await expect(page.getByText("Describe the work you have done.", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: /a person will review the decision/ })).toHaveAttribute(
+    "href", "/company/contact");
+});
+
+test("a mission is checked within moments, and a held one says a person is looking at it", async ({ page }) => {
+  await session(page);
+  const mission = {
+    task_id: "task", parent_job_id: "job", principal_id: "principal", title: "Review a translation",
+    objective: "Find the errors", instructions: "Read the supplied text", status: "pending", policy_status: "pending",
+    task_category: "translation_review", execution_mode: "remote", expected_duration: 30,
+    deadline: "2027-01-20T12:00:00Z", budget: { amount_minor: 1100 }, evidence_requirements: ["report"],
+    authorizations: ["data_owner_consent"], actions: {},
+  };
+  let current: Record<string, unknown> = { ...mission, publication_review: "automatic" };
+  await page.route("**/api/v1/human-tasks/taxonomy", (r) =>
+    r.fulfill({ json: { categories, automatic_publication_review: true } }));
+  await page.route("**/api/v1/worker-portal/missions?**", (r) => r.fulfill({ json: { items: [mission], total: 1 } }));
+  await page.route("**/api/v1/human-tasks/task", (r) => r.fulfill({ json: current }));
+  await page.route("**/api/v1/tasks/task/submissions", (r) => r.fulfill({ json: [] }));
+  await page.route("**/api/v1/tasks/task/reviews", (r) => r.fulfill({ json: [] }));
+
+  await page.goto("/human-tasks?view=request");
+  await page.getByRole("button", { name: /Review a translation/ }).click();
+  const checking = page.getByText("This mission is being checked automatically before it can be paid.", { exact: false });
+  await expect(checking).toBeVisible();
+
+  // Approved while the client is still on the page.
+  current = { ...mission, policy_status: "approved", status: "pending" };
+  await expect(checking).toHaveCount(0, { timeout: 15_000 });
+
+  // Held: the client reads that a person looks at it, not why.
+  current = { ...mission, publication_review: "held" };
+  await page.reload();
+  await page.getByRole("button", { name: /Review a translation/ }).click();
+  await expect(page.getByText("This mission needs a closer look from our team", { exact: false })).toBeVisible();
+});
+
+test("the operator reads why the automatic check held a mission", async ({ page }) => {
+  await session(page, "admin");
+  const mission = {
+    task_id: "task", parent_job_id: "job", principal_id: "principal", title: "Photos of a house",
+    objective: "Know when he comes home", instructions: "Note the time", status: "pending", policy_status: "pending",
+    task_category: "translation_review", execution_mode: "remote", expected_duration: 30,
+    deadline: "2027-01-20T12:00:00Z", budget: { amount_minor: 1100 }, evidence_requirements: ["report"],
+    authorizations: ["data_owner_consent"], actions: {}, publication_review: "held",
+    review_hold: { concerns: ["non_consensual_surveillance"], reason: "La mission vise une personne privée." },
+  };
+  await page.route("**/api/v1/worker-portal/missions?**", (r) => r.fulfill({ json: { items: [mission], total: 1 } }));
+  await page.route("**/api/v1/worker-portal/admin/overview", (r) => r.fulfill({ json: {} }));
+  await page.route("**/api/v1/worker-portal/workers?**", (r) => r.fulfill({ json: { items: [], total: 0 } }));
+  await page.route("**/api/v1/human-tasks/task", (r) => r.fulfill({ json: mission }));
+  await page.route("**/api/v1/tasks/task/submissions", (r) => r.fulfill({ json: [] }));
+  await page.route("**/api/v1/tasks/task/reviews", (r) => r.fulfill({ json: [] }));
+
+  await page.goto("/human-tasks?view=review");
+  await page.getByRole("button", { name: /Photos of a house/ }).first().click();
+  const note = page.getByRole("note").filter({ hasText: "Why the automatic check held this mission" });
+  await expect(note).toContainText("La mission vise une personne privée.");
+  await expect(note).toContainText("non_consensual_surveillance");
+  await expect(page.getByRole("button", { name: "Approve publication", exact: true })).toBeVisible();
+});
+
 test('brief progresses with Enter without validating hidden later steps', async ({page}) => {
   await session(page);
   await page.goto('/human-tasks?view=request');

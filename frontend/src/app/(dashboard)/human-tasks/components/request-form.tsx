@@ -34,7 +34,10 @@ export function RequestForm({
   parentJobId,
   amendmentJobId,
   principalId,
+  automaticReview,
 }: {
+  /** True when missions are checked within moments instead of waiting for an operator. */
+  automaticReview?: boolean;
   categories: Category[];
   name: string;
   busy: boolean;
@@ -274,7 +277,7 @@ export function RequestForm({
         <Field label={t("human.deadline")}>
           <Input name="deadline" type="datetime-local" min={earliest} required aria-describedby="deadline-hint" />
         </Field>
-        <p id="deadline-hint" className="text-xs leading-5 text-ink-400">{w.deadlineHint}</p>
+        <p id="deadline-hint" className="text-xs leading-5 text-ink-400">{automaticReview ? w.deadlineHintAuto : w.deadlineHint}</p>
         <p className="text-xs leading-5 text-ink-400">{t("human.pending")}</p>
       </div>
       <div className="flex justify-between gap-3">

@@ -112,6 +112,45 @@ par le travailleur. Les anciens endpoints appliquent les mêmes gates.
   le worker de paiement existants ; la vérification/consentement sont revérifiés avant
   un nouveau transfert. Les rapprochements d'un transfert déjà parti restent possibles.
 
+## Vérification automatique (Claude)
+
+Avec `AI_REVIEW_ENABLED=true` et une clé `ANTHROPIC_API_KEY`, les deux revues
+ci-dessus ne passent plus par un opérateur. Sans clé, ou avec le drapeau à
+`false`, tout ce qui précède reste vrai tel quel.
+
+- Boucle : `app/services/auto_review.py`, lancée dans le service `mail-worker`
+  (`python -m app.services.mail_worker` exécute les deux boucles). Elle lit les
+  profils et les missions en attente toutes les cinq secondes. L'appel à Claude
+  est dans `app/services/ai_review.py` : modèle `AI_REVIEW_MODEL`
+  (`claude-opus-5-5`), réponse à format imposé, clé de secours
+  `ANTHROPIC_API_KEY_FALLBACK` si la première est refusée, limitée ou sans crédit.
+- Profil : sont transmis le pays, les langues, la zone, les compétences
+  déclarées et le texte de la fiche publique. Jamais le nom du compte, l'e-mail
+  ni les données de paiement. Claude vérifie chaque compétence plausible ; le
+  profil est vérifié dès qu'une compétence l'est. Sinon il passe en `rejected`
+  avec une note rédigée dans la langue du prestataire, affichée sur son profil.
+  Un enregistrement le renvoie en vérification. Une compétence déjà vérifiée
+  n'est jamais retirée automatiquement.
+- Chaque décision est une entrée d'audit `worker.verified` (acteur `system`,
+  `ai-review`) avec le motif, le modèle et une empreinte du contenu lu. Un même
+  contenu n'est jamais soumis deux fois ; au plus 8 questions par profil et par
+  24 heures. La décision d'une personne (`POST /workers/{user_id}/verify`) reste
+  possible à tout moment et tient jusqu'à ce que le prestataire modifie son profil.
+- Le prestataire reçoit un e-mail par résultat (`worker_review`) et peut demander
+  qu'une personne réexamine la décision (page Contact) : droit prévu par
+  l'article 22 du RGPD, décrit dans la politique de confidentialité.
+- Mission : Claude lit le contrat et la publie (`human_task.policy_approved`),
+  ou la retient (`human_task.policy_held`). Une mission retenue reste non
+  publiée, l'opérateur reçoit une alerte et lit le motif dans l'écran de revue ;
+  le demandeur lit qu'un examen est en cours. La vérification automatique lit
+  ce que le client déclare : elle ne contrôle aucun élément hors plateforme.
+  `AI_REVIEW_MISSIONS=false` rend la publication des missions à l'opérateur
+  sans toucher à la vérification des profils.
+- Panne ou clé refusée : rien n'est décidé, les éléments restent en attente, la
+  boucle espace ses essais et une alerte « La vérification automatique est
+  interrompue » part vers l'opérateur. Une réponse inutilisable n'est jamais
+  transformée en décision.
+
 ## Compatibilité et déploiement
 
 Aucune copie des jobs, tasks, bids, assignments, submissions ou paiements.

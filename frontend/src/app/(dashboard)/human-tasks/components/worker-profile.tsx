@@ -1,6 +1,7 @@
 "use client";
 import { DirectorySettings } from "@/components/dashboard/directory-settings";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PAYOUT_RETURN, payoutStage, type PayoutStatus } from "@/lib/billing";
 import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
@@ -22,6 +23,10 @@ import {
   type Category,
   type Worker,
 } from "./shared";
+
+/** How long the page keeps asking for the result of an automatic review: about two minutes. */
+const REVIEW_POLLS = 30;
+const REVIEW_POLL_MS = 4000;
 
 /** Every IANA zone the browser knows, always including the one already chosen. */
 function timeZones(current: string): string[] {
@@ -78,6 +83,35 @@ export function WorkerProfile({
     else void act(refreshPayouts, reportPayouts);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- runs once per return, guarded by the ref
   }, [worker, returned]);
+  const automatic = !!worker?.automatic_review;
+  const awaitingReview =
+    automatic &&
+    (worker?.verification_status === "pending" ||
+      (worker?.verification_status === "verified" &&
+        !worker.verification_note &&
+        worker.skills.some((s) => !worker.attested_skills.includes(s))));
+  const latestSaved = useRef(onSaved);
+  latestSaved.current = onSaved;
+  useEffect(() => {
+    // The automatic review answers within moments: show its result without a reload.
+    if (!awaitingReview) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (tries >= REVIEW_POLLS) window.clearInterval(timer);
+      apiGet<Worker>("/v1/workers/me")
+        .then((latest) => {
+          const decided =
+            latest.verification_status !== "pending" &&
+            (latest.verification_status !== "verified" ||
+              !!latest.verification_note ||
+              latest.skills.every((s) => latest.attested_skills.includes(s)));
+          if (decided) latestSaved.current(latest);
+        })
+        .catch(() => undefined); // the next try, or a reload, tells
+    }, REVIEW_POLL_MS);
+    return () => window.clearInterval(timer);
+  }, [awaitingReview]);
   const initialZone =
     worker?.timezone || Intl.DateTimeFormat().resolvedOptions().timeZone || "Europe/Paris";
   const zones = useMemo(() => timeZones(initialZone), [initialZone]);
@@ -121,7 +155,7 @@ export function WorkerProfile({
       });
       onSaved(profile);
       return profile.verification_status === "pending"
-        ? `${t("human.saved")}. ${w.savedPending}`
+        ? `${t("human.saved")}. ${profile.automatic_review ? w.savedPendingAuto : w.savedPending}`
         : undefined;
     }, saveResult.report);
   }
@@ -153,7 +187,7 @@ export function WorkerProfile({
         <p className="mt-2 text-sm leading-6 text-ink-400">{t("human.free")}</p>
       </div>
       {worker && (
-        <div className="space-y-3 rounded-lg bg-ink-950 p-4 text-sm leading-6">
+        <div className="space-y-3 rounded-lg bg-ink-950 p-4 text-sm leading-6" aria-live="polite">
           <div className="flex items-center justify-between gap-3">
             <strong>{c.verification}</strong>
             <StateTag value={status} />
@@ -166,20 +200,35 @@ export function WorkerProfile({
                   {w.verifiedSkills} {worker.attested_skills.map(capabilityLabel).join(", ")}
                 </p>
               )}
-              {!!unattested.length && <p className="text-ink-400">{w.newSkillPending}</p>}
-            </>
-          ) : status === "rejected" ? (
-            <>
-              <p className="text-ink-400">{w.reviewRejected}</p>
-              {worker.verification_note && (
+              {!!unattested.length && (
+                <p className="text-ink-400">{automatic ? w.newSkillPendingAuto : w.newSkillPending}</p>
+              )}
+              {!!unattested.length && worker.verification_note && (
                 <blockquote className="border-l-2 border-signal-600 pl-3">
-                  <p className="text-xs font-semibold">{w.reviewerNote}</p>
+                  <p className="text-xs font-semibold">{w.otherSkillsNote}</p>
                   <p className="whitespace-pre-wrap text-ink-300">{worker.verification_note}</p>
                 </blockquote>
               )}
             </>
+          ) : status === "rejected" ? (
+            <>
+              <p className="text-ink-400">{automatic ? w.reviewRejectedAuto : w.reviewRejected}</p>
+              {worker.verification_note && (
+                <blockquote className="border-l-2 border-signal-600 pl-3">
+                  <p className="text-xs font-semibold">{automatic ? w.reviewerNoteAuto : w.reviewerNote}</p>
+                  <p className="whitespace-pre-wrap text-ink-300">{worker.verification_note}</p>
+                </blockquote>
+              )}
+              {automatic && (
+                <p>
+                  <Link href="/company/contact" className="text-signal-400 underline">
+                    {w.contestDecision}
+                  </Link>
+                </p>
+              )}
+            </>
           ) : (
-            <p className="text-ink-400">{w.reviewPending}</p>
+            <p className="text-ink-400">{automatic ? w.reviewPendingAuto : w.reviewPending}</p>
           )}
           {!!worker.eligibility_reasons?.length && (
             <div>

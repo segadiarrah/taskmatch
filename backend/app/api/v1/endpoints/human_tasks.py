@@ -33,7 +33,8 @@ async def schema():
 
 @router.get('/taxonomy')
 async def taxonomy():
-    return service.TAXONOMY
+    from app.services import auto_review
+    return {**service.TAXONOMY, 'automatic_publication_review': auto_review.missions_active()}
 
 
 @router.post('', status_code=201, dependencies=[Depends(enabled)])
@@ -114,7 +115,15 @@ async def get_contract(task_id: uuid.UUID, identity=Depends(caller), db=Depends(
                              'platform_fee_waived': (quote.breakdown_json or {}).get('platform_fee_waived', 0),
                              'total': float(quote.total)}
     can_review = not delegation and not assignment and (requester or user.role=='admin')
-    return {**view(task), 'quote': quote_summary,
+    waiting = {}
+    if task.human_policy_status == 'pending':
+        from app.services import auto_review
+        hold = (await auto_review.held_missions(db, [task.id])).get(str(task.id))
+        # The requester reads that a person is looking at it; only the operator reads why.
+        waiting['publication_review'] = 'held' if hold else 'automatic' if auto_review.missions_active() else 'manual'
+        if hold and user.role == 'admin' and not delegation:
+            waiting['review_hold'] = {'concerns': hold.get('concerns') or [], 'reason': hold.get('reason') or ''}
+    return {**view(task), **waiting, 'quote': quote_summary,
             # The contract budget includes the platform fee; the worker is paid the task amount.
             'worker_amount_minor': int(task.budget*100) if assignment is not None and not requester else None,
             # The request for changes that reaches this count cancels the mission instead.

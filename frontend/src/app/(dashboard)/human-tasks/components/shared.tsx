@@ -22,6 +22,10 @@ export interface Mission {
   instructions: string;
   status: string;
   policy_status: string;
+  /** While the mission waits for publication: who is looking at it. */
+  publication_review?: "automatic" | "held" | "manual";
+  /** For the operator only: why the automatic check did not publish the mission. */
+  review_hold?: { concerns: string[]; reason: string };
   task_category: string;
   execution_mode: string;
   expected_duration: number;
@@ -65,6 +69,8 @@ export interface Worker {
   verification_status: string;
   /** The reviewer's note, present only when changes were requested. */
   verification_note?: string | null;
+  /** True when profiles are decided within moments, without waiting for an operator. */
+  automatic_review?: boolean;
   /** Whether a payout account exists, so its status can be refreshed. */
   payout_account?: boolean;
   eligibility_reasons: string[];

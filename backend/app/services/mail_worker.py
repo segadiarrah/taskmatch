@@ -75,6 +75,10 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
         render_account_email(message, kind, payload)
         # The sending domain has no mailbox: a reply must reach the monitored operator inbox.
         message["Reply-To"] = _address(settings.CONTACT_TO)
+    elif kind == "worker_review":
+        from app.services.auto_review import render_worker_mail
+        render_worker_mail(message, payload)
+        message["Reply-To"] = _address(settings.CONTACT_TO)
     elif kind == "outreach":
         message["To"] = _address(payload["email"])
         message["Subject"] = payload["subject"]
@@ -261,6 +265,12 @@ async def run():
             await asyncio.sleep(5)
 
 
+async def main():
+    # Profiles and missions are reviewed in this process too: one background service, two loops.
+    from app.services import auto_review
+    await asyncio.gather(run(), auto_review.run())
+
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
-    asyncio.run(run())
+    asyncio.run(main())

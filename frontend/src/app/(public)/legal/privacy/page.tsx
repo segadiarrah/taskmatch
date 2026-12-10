@@ -63,7 +63,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Privacy Policy",
     summary:
       "Who controls your personal data on TaskMatch.ai, what we process and why, on which legal basis, for how long, who else sees it, and the rights you can exercise — including over decisions the platform makes automatically.",
-    updatedAt: "Last updated: 3 December 2026",
+    updatedAt: "Last updated: 10 December 2026",
     controllerIntro: "The controller for the processing described below is",
     sections: {
       controller: {
@@ -104,6 +104,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "The platform makes automated decisions, and we would rather state it plainly than bury it. Briefs are decomposed into tasks automatically, candidate executors are scored and ranked automatically, and deliverables are checked against acceptance criteria automatically.",
           "Where an executor is a human expert, ranking affects whether they are offered paid work. That is a decision with a significant effect on a person within the meaning of article 22 GDPR, and it is not left to run unattended: the scoring inputs are recorded for every decision, a ranking can be reviewed by a human on request, and you may contest the outcome and ask for it to be reconsidered.",
+          "The profiles of human experts and the missions are also checked automatically. When an expert saves a profile, its country, languages, service area, declared skills and public card text are read by an artificial intelligence system (Claude, provided by Anthropic), which verifies each skill or says what the profile is missing. The account name, e-mail address and payment details are not sent. This decides whether a person can accept paid missions, so it also falls under article 22 GDPR: the decision and its reason are recorded, the reason is shown on the profile, a corrected profile is checked again at once, and you may ask for a person to review the decision. Missions are checked the same way before publication; a mission the check does not approve is reviewed by a person.",
           "To exercise that, write to privacy@tauraco.ai with the task or bid reference. We will tell you which factors drove the decision.",
         ],
       },
@@ -116,6 +117,7 @@ const COPY: Record<Locale, Copy> = {
           "Other platform users, to the extent the work requires it — a client sees the profile and submissions of the executor assigned to their task.",
           "External payment providers, when enabled, for payments and payouts.",
           "OVH SAS, which hosts the servers in France, and Cloudflare, Inc., which terminates public traffic. Both are named in the legal notice.",
+          "Anthropic, PBC, which provides the artificial intelligence system that checks expert profiles and missions. It receives the text of the profile or of the mission, without the account name or contact details.",
           "Public authorities, where the law requires it and to the extent it requires.",
         ],
       },
@@ -132,6 +134,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "The application, its database and its object storage run on servers located in France, in the European Union.",
           "Cloudflare, which fronts public traffic, is established outside the European Union. That transfer is covered by the European Commission's standard contractual clauses. Information about an enabled payment provider is available from the privacy team.",
+          "Anthropic is established in the United States. The profile and mission text it checks is transferred under the European Commission's standard contractual clauses.",
         ],
       },
       rights: {
@@ -166,7 +169,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Politique de confidentialité",
     summary:
       "Qui est responsable de vos données personnelles sur TaskMatch.ai, ce que nous traitons et pourquoi, sur quelle base légale, combien de temps, qui d’autre y accède, et les droits que vous pouvez exercer — y compris sur les décisions que la plateforme prend automatiquement.",
-    updatedAt: "Dernière mise à jour : 3 décembre 2026",
+    updatedAt: "Dernière mise à jour : 10 décembre 2026",
     controllerIntro: "Le responsable du traitement décrit ci-dessous est",
     sections: {
       controller: {
@@ -207,6 +210,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "La plateforme prend des décisions automatisées, et nous préférons le dire franchement plutôt que de l’enfouir. Les briefs sont décomposés en tâches automatiquement, les exécutants candidats sont notés et classés automatiquement, et les livrables sont contrôlés automatiquement au regard des critères d’acceptation.",
           "Lorsque l’exécutant est un expert humain, ce classement détermine s’il se voit proposer un travail rémunéré. C’est une décision produisant un effet significatif sur une personne au sens de l’article 22 du RGPD, et elle n’est pas laissée sans surveillance : les éléments de notation sont consignés pour chaque décision, un classement peut être réexaminé par une personne sur demande, et vous pouvez contester le résultat et en demander le réexamen.",
+          "Les profils des experts humains et les missions sont eux aussi vérifiés automatiquement. Lorsqu’un expert enregistre son profil, le pays, les langues, la zone d’intervention, les compétences déclarées et le texte de sa fiche publique sont lus par un système d’intelligence artificielle (Claude, fourni par Anthropic), qui vérifie chaque compétence ou indique ce qui manque au profil. Le nom du compte, l’adresse e-mail et les données de paiement ne sont pas transmis. Cette décision détermine si une personne peut accepter des missions rémunérées : elle relève donc elle aussi de l’article 22 du RGPD. La décision et son motif sont consignés, le motif est affiché sur le profil, un profil corrigé est revérifié aussitôt, et vous pouvez demander qu’une personne réexamine la décision. Les missions sont vérifiées de la même façon avant leur publication ; une mission que ce contrôle n’approuve pas est relue par une personne.",
           "Pour l’exercer, écrivez à privacy@tauraco.ai en indiquant la référence de la tâche ou de l’offre. Nous vous indiquerons les facteurs qui ont pesé sur la décision.",
         ],
       },
@@ -219,6 +223,7 @@ const COPY: Record<Locale, Copy> = {
           "Les autres utilisateurs, dans la mesure où le travail l’exige — un client voit le profil et les remises de l’exécutant affecté à sa tâche.",
           "Les prestataires de paiement externes, lorsqu’ils sont activés, pour les encaissements et les versements.",
           "OVH SAS, qui héberge les serveurs en France, et Cloudflare, Inc., qui assure la terminaison du trafic public. Tous deux sont nommés dans les mentions légales.",
+          "Anthropic, PBC, qui fournit le système d’intelligence artificielle vérifiant les profils des experts et les missions. Elle reçoit le texte du profil ou de la mission, sans le nom du compte ni les coordonnées.",
           "Les autorités publiques, lorsque la loi l’impose et dans la mesure où elle l’impose.",
         ],
       },
@@ -235,6 +240,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "L’application, sa base de données et son stockage objet fonctionnent sur des serveurs situés en France, dans l’Union européenne.",
           "Cloudflare, qui assure la façade du trafic public, est établi hors de l’Union européenne. Ce transfert est encadré par les clauses contractuelles types de la Commission européenne. L’équipe de confidentialité peut préciser les prestataires de paiement activés.",
+          "Anthropic est établie aux États-Unis. Le texte des profils et des missions qu’elle vérifie est transféré dans le cadre des clauses contractuelles types de la Commission européenne.",
         ],
       },
       rights: {
@@ -269,7 +275,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Política de privacidad",
     summary:
       "Quién es el responsable de tus datos personales en TaskMatch.ai, qué tratamos y por qué, con qué base jurídica, durante cuánto tiempo, quién más accede y qué derechos puedes ejercer — incluidas las decisiones que la plataforma toma automáticamente.",
-    updatedAt: "Última actualización: 3 de diciembre de 2026",
+    updatedAt: "Última actualización: 10 de diciembre de 2026",
     controllerIntro: "El responsable del tratamiento descrito a continuación es",
     sections: {
       controller: {
@@ -310,6 +316,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "La plataforma toma decisiones automatizadas, y preferimos decirlo claramente antes que enterrarlo. Los briefs se descomponen en tareas de forma automática, los ejecutores candidatos se puntúan y ordenan de forma automática, y los entregables se comprueban automáticamente frente a los criterios de aceptación.",
           "Cuando el ejecutor es un experto humano, esa clasificación determina si se le ofrece trabajo remunerado. Es una decisión con efectos significativos sobre una persona en el sentido del artículo 22 del RGPD, y no se deja sin supervisión: los factores de puntuación quedan registrados en cada decisión, una clasificación puede ser revisada por una persona si se solicita, y puedes impugnar el resultado y pedir que se reconsidere.",
+          "Los perfiles de los expertos humanos y las misiones también se verifican automáticamente. Cuando un experto guarda su perfil, el país, los idiomas, la zona de servicio, las competencias declaradas y el texto de su ficha pública son leídos por un sistema de inteligencia artificial (Claude, de Anthropic), que verifica cada competencia o indica qué le falta al perfil. No se envían el nombre de la cuenta, el correo electrónico ni los datos de pago. Esta decisión determina si una persona puede aceptar misiones remuneradas, por lo que también entra en el artículo 22 del RGPD: la decisión y su motivo quedan registrados, el motivo se muestra en el perfil, un perfil corregido se vuelve a verificar de inmediato y puedes pedir que una persona revise la decisión. Las misiones se verifican del mismo modo antes de publicarse; una misión que este control no aprueba es revisada por una persona.",
           "Para ejercerlo, escribe a privacy@tauraco.ai indicando la referencia de la tarea o de la oferta. Te indicaremos qué factores pesaron en la decisión.",
         ],
       },
@@ -322,6 +329,7 @@ const COPY: Record<Locale, Copy> = {
           "Otros usuarios, en la medida en que el trabajo lo exija — un cliente ve el perfil y las entregas del ejecutor asignado a su tarea.",
           "Proveedores de pago externos, cuando estén habilitados, para cobros y pagos.",
           "OVH SAS, que aloja los servidores en Francia, y Cloudflare, Inc., que termina el tráfico público. Ambos figuran en el aviso legal.",
+          "Anthropic, PBC, que proporciona el sistema de inteligencia artificial que verifica los perfiles de los expertos y las misiones. Recibe el texto del perfil o de la misión, sin el nombre de la cuenta ni los datos de contacto.",
           "Autoridades públicas, cuando la ley lo exige y en la medida en que lo exige.",
         ],
       },
@@ -338,6 +346,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "La aplicación, su base de datos y su almacenamiento de objetos funcionan en servidores situados en Francia, en la Unión Europea.",
           "Cloudflare, que actúa como fachada del tráfico público, está establecida fuera de la Unión Europea. Esa transferencia se ampara en las cláusulas contractuales tipo de la Comisión Europea. El equipo de privacidad puede informar sobre los proveedores de pago habilitados.",
+          "Anthropic está establecida en Estados Unidos. El texto de los perfiles y de las misiones que verifica se transfiere al amparo de las cláusulas contractuales tipo de la Comisión Europea.",
         ],
       },
       rights: {
@@ -372,7 +381,7 @@ const COPY: Record<Locale, Copy> = {
     title: "隐私政策",
     summary:
       "谁是 TaskMatch.ai 上你个人数据的控制者，我们处理什么、为何处理、依据哪项合法性基础、保存多久、还有谁能看到，以及你可以行使的权利——包括针对平台自动作出的决定。",
-    updatedAt: "最后更新：2026 年 12 月 3 日",
+    updatedAt: "最后更新：2026 年 12 月 10 日",
     controllerIntro: "以下所述处理活动的数据控制者为",
     sections: {
       controller: {
@@ -413,6 +422,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "平台会作出自动化决策，我们宁愿直说，也不愿把它藏起来。需求说明会被自动拆解为子任务，候选执行方会被自动评分与排序，交付物也会被自动对照验收标准进行检查。",
           "当执行方是人类专家时，该排序决定其是否获得有偿工作机会。这属于 GDPR 第 22 条意义上对个人产生重大影响的决定，因此并未放任不管：每次决策的评分要素都会被记录，排序可应请求由人工复核，你也可以对结果提出异议并要求重新考虑。",
+          "人类专家的资料和任务同样会被自动审核。专家保存资料时，其国家、语言、服务区域、所申报的技能以及公开名片的文字会由人工智能系统（Anthropic 提供的 Claude）读取，由其逐项验证技能，或指出资料还缺少什么。账户姓名、电子邮箱和支付信息不会被发送。该决定关系到个人能否接受有偿任务，因此同样属于 GDPR 第 22 条的范围：决定及其理由会被记录，理由会显示在资料页面上，修改后的资料会立即重新审核，你也可以要求由人工复核该决定。任务在发布前以同样方式审核；未获通过的任务将由人工复核。",
           "行使该权利请写信至 privacy@tauraco.ai 并附上子任务或报价编号。我们会告知影响该决定的具体因素。",
         ],
       },
@@ -423,6 +433,7 @@ const COPY: Record<Locale, Copy> = {
           "其他平台用户，且以工作所需为限——客户可以看到被指派执行方的资料与提交内容。",
           "启用外部支付服务商时，由其处理收款与付款。",
           "在法国托管服务器的 OVH SAS，以及负责终止公共流量的 Cloudflare, Inc.。两者均已在法律声明中列明。",
+          "Anthropic, PBC，提供用于审核专家资料和任务的人工智能系统。它仅收到资料或任务的文字，不含账户姓名或联系方式。",
           "公共机关，在法律要求时并以其要求为限。",
         ],
       },
@@ -439,6 +450,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "应用程序、数据库与对象存储运行在位于法国（欧盟境内）的服务器上。",
           "承担公共流量前端的 Cloudflare 设立于欧盟境外，该传输受欧盟委员会标准合同条款保护。有关已启用支付服务商的信息，请联系隐私团队。",
+          "Anthropic 设立于美国。其审核的资料和任务文字依据欧盟委员会标准合同条款传输。",
         ],
       },
       rights: {
@@ -471,7 +483,7 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: "Legal / Privacidade",
     title: "Política de Privacidade",
     summary: "Quem é responsável pelos seus dados pessoais no TaskMatch.ai, o que tratamos e por quê, com que fundamento jurídico, durante quanto tempo, quem mais lhes acede e os direitos que pode exercer — incluindo sobre decisões tomadas automaticamente pela plataforma.",
-    updatedAt: "Última atualização: 3 de dezembro de 2026",
+    updatedAt: "Última atualização: 10 de dezembro de 2026",
     controllerIntro: "O responsável pelo tratamento descrito abaixo é",
     sections: {
       controller: {
@@ -514,6 +526,7 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "A plataforma toma decisões automatizadas e queremos indicá-lo claramente. Os pedidos são divididos automaticamente em tarefas, os candidatos à execução são avaliados e ordenados automaticamente e as entregas são verificadas automaticamente face aos critérios de aceitação.",
           "Quando o executor é um especialista humano, a classificação influencia a atribuição de trabalho remunerado. Trata-se de uma decisão com um efeito significativo em uma pessoa, nos termos do artigo 22.º do RGPD. O processo é supervisionado: os dados usados na avaliação ficam registrados em cada decisão, a classificação pode ser revista por uma pessoa mediante pedido e pode contestar o resultado e pedir a sua reavaliação.",
+          "Os perfis dos especialistas humanos e as missões também são verificados automaticamente. Quando um especialista salva o perfil, o país, os idiomas, a área de atuação, as competências declaradas e o texto do cartão público são lidos por um sistema de inteligência artificial (Claude, fornecido pela Anthropic), que verifica cada competência ou indica o que falta no perfil. O nome da conta, o e-mail e os dados de pagamento não são enviados. Essa decisão determina se uma pessoa pode aceitar missões remuneradas e, por isso, também se enquadra no artigo 22.º do RGPD: a decisão e o seu motivo ficam registrados, o motivo é exibido no perfil, um perfil corrigido é verificado novamente de imediato e você pode pedir que uma pessoa reveja a decisão. As missões são verificadas da mesma forma antes da publicação; uma missão que essa verificação não aprova é revista por uma pessoa.",
           "Para exercer este direito, escreva para privacy@tauraco.ai com a referência da tarefa ou da proposta. Indicaremos os fatores que determinaram a decisão."
         ]
       },
@@ -526,6 +539,7 @@ const COPY: Record<Locale, Copy> = {
           "Outros usuários da plataforma, na medida necessária ao trabalho — o cliente vê o perfil e as entregas do executor atribuído à sua tarefa.",
           "Fornecedores externos de pagamento, quando ativados, para pagamentos e recebimentos.",
           "OVH SAS, que aloja os servidores em França, e Cloudflare, Inc., que recebe o tráfego público. Ambos são identificados no aviso legal.",
+          "Anthropic, PBC, que fornece o sistema de inteligência artificial que verifica os perfis dos especialistas e as missões. Ela recebe o texto do perfil ou da missão, sem o nome da conta nem os dados de contato.",
           "Autoridades públicas, quando e na medida em que a lei o exija."
         ]
       },
@@ -541,7 +555,8 @@ const COPY: Record<Locale, Copy> = {
         title: "7. Onde se encontram os dados",
         paragraphs: [
           "A aplicação, a base de dados e o armazenamento de objetos funcionam em servidores situados em França, na União Europeia.",
-          "A Cloudflare, que recebe o tráfego público, está estabelecida fora da União Europeia. Essa transferência é abrangida pelas cláusulas contratuais-tipo da Comissão Europeia. A equipe de privacidade disponibiliza informações sobre o fornecedor de pagamento que estiver ativado."
+          "A Cloudflare, que recebe o tráfego público, está estabelecida fora da União Europeia. Essa transferência é abrangida pelas cláusulas contratuais-tipo da Comissão Europeia. A equipe de privacidade disponibiliza informações sobre o fornecedor de pagamento que estiver ativado.",
+          "A Anthropic está estabelecida nos Estados Unidos. O texto dos perfis e das missões que ela verifica é transferido ao abrigo das cláusulas contratuais-tipo da Comissão Europeia.",
         ]
       },
       rights: {

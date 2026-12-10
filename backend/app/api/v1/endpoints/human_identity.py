@@ -10,10 +10,12 @@ from app.core.database import get_db
 from app.core.deps import get_current_active_user, require_role
 from app.core.security import create_access_token
 from app.middleware.audit import log_audit
-from app.models import Agent, AuditLog, User
+from app.models import Agent, User
 from app.models.billing import StripeConnectAccount
 from app.models.human import Principal, Delegation, WorkerProfile
 from app.schemas.human import PrincipalCreate, DelegationCreate, WorkerUpdate, WorkerVerification
+from app.services import auto_review
+from app.services.auto_review import REVIEW_URL
 from app.services.human_authorization import enabled, owned_principal
 from app.services.human_tasks import CATEGORIES
 from app.services.human_workers import eligibility
@@ -73,19 +75,22 @@ async def revoke(principal_id: uuid.UUID, delegation_id: uuid.UUID,
     return {'status':'revoked'}
 
 
-REVIEW_URL = 'https://taskmatch.ai/human-tasks?view=review'
-
-
 async def verification_note(db, p):
-    """The reviewer's note is shown to the worker only when it asks for changes."""
-    if p.verification_status != 'rejected':
+    """The reviewer's note is shown to the worker only when it asks for something.
+
+    A person's note on an approval stays with the operator. The automatic review
+    writes its note for the worker: it says what a skill left unverified still needs.
+    """
+    if p.verification_status not in ('rejected', 'verified'):
         return None
-    entry = await db.scalar(select(AuditLog).where(
-        AuditLog.action == 'worker.verified', AuditLog.entity_type == 'worker',
-        AuditLog.entity_id == str(p.user_id)).order_by(AuditLog.created_at.desc()).limit(1))
-    payload = entry.payload_json if entry else None
-    if not payload or payload.get('verification_status') != 'rejected':
+    payload = await auto_review.last_decision(db, p.user_id)
+    if not payload or payload.get('verification_status') != p.verification_status:
         return None
+    if p.verification_status == 'verified':
+        unverified = set((p.profile or {}).get('skills', [])) - set(p.attested_skills or [])
+        if (not unverified or payload.get('reviewer') != auto_review.REVIEWER
+                or payload.get('digest') != await auto_review.worker_digest(db, p)):
+            return None
     return payload.get('notes') or None
 
 
@@ -97,6 +102,8 @@ async def worker_view(db, p):
     return {**p.profile, 'user_id':str(p.user_id), 'agent_id':str(p.agent_id),
             'verification_status':p.verification_status, 'attested_skills':p.attested_skills,
             'verification_note': await verification_note(db, p),
+            # Tells the page whether a decision comes within moments or from an operator.
+            'automatic_review': auto_review.active(),
             # Refreshing payouts only means something once an account exists.
             'payout_account': bool(account and account.account_id),
             'data_consent':p.data_consent, 'payment_eligible':not reasons, 'eligibility_reasons':reasons}
@@ -160,8 +167,9 @@ async def save_worker(body: WorkerUpdate, user=Depends(get_current_active_user),
     await log_audit(db, actor_type='user', actor_id=str(user.id), action='worker.profile_updated',
                     entity_type='worker', entity_id=str(user.id), payload={'consent':p.data_consent})
     added = set(body.skills) - set(old.get('skills', [])) - set(p.attested_skills or [])
-    if (p.verification_status or 'pending') == 'pending' or (p.verification_status == 'verified' and added):
-        # A skill added after verification also needs a person to check it.
+    waits = (p.verification_status or 'pending') == 'pending' or (p.verification_status == 'verified' and added)
+    if waits and not auto_review.active():
+        # Without the automatic review, a person checks the profile, and any skill added after verification.
         await announce_pending_review(db)
     return await worker_view(db, p)
 
@@ -179,6 +187,8 @@ async def verify_worker(user_id: uuid.UUID, body: WorkerVerification,
         raise HTTPException(422, 'Verified skills must be among the skills the worker declared')
     p.verification_status = body.verification_status
     p.attested_skills = body.attested_skills
+    # The digest ties the decision to what was read: it stands until the worker changes the profile.
     await log_audit(db, actor_type='user', actor_id=str(user.id), action='worker.verified',
-                    entity_type='worker', entity_id=str(user_id), payload=body.model_dump())
+                    entity_type='worker', entity_id=str(user_id),
+                    payload={**body.model_dump(), 'digest': await auto_review.worker_digest(db, p)})
     return await worker_view(db, p)

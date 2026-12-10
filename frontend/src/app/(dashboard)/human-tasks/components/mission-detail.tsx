@@ -91,6 +91,26 @@ export function MissionDetail({
       current = false;
     };
   }, [id, refresh, version, c.error]);
+  const checking = task?.policy_status === "pending" && task.publication_review === "automatic";
+  useEffect(() => {
+    // The automatic check answers within moments: show the mission as payable without a reload.
+    if (!checking) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      tries += 1;
+      if (tries >= 30) window.clearInterval(timer);
+      apiGet<Mission>(`/v1/human-tasks/${id}`)
+        .then((latest) => {
+          if (latest.policy_status === "pending" && latest.publication_review === "automatic") return;
+          window.clearInterval(timer);
+          setVersion((x) => x + 1);
+          onChanged();
+        })
+        .catch(() => undefined); // the next try, or a reload, tells
+    }, 4000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- onChanged is recreated on every render of the page
+  }, [checking, id]);
   if (error)
     return (
       <section className={panel}>
@@ -189,7 +209,13 @@ export function MissionDetail({
         </div>
       </div>
       {task.policy_status === "pending" && (
-        <p className="text-sm text-ink-400">{c.pendingReview}</p>
+        <p className="text-sm text-ink-400" aria-live="polite">
+          {role === "admin" || !task.publication_review || task.publication_review === "manual"
+            ? c.pendingReview
+            : task.publication_review === "held"
+              ? w.missionReviewHeld
+              : w.missionReviewAuto}
+        </p>
       )}
       {worker && task.status === "cancelled" && submissions.some((x) => x.status === "rejected") && (
         <p className="rounded-lg bg-ink-950 p-4 text-sm leading-6 text-ink-400">{w.cancelledAfterRework}</p>
@@ -214,6 +240,15 @@ export function MissionDetail({
           }}
         >
           <h3 className="font-semibold">{t("human.review")}</h3>
+          {task.review_hold && (
+            <div role="note" className="rounded-lg bg-ink-950 p-4 text-sm leading-6">
+              <p className="font-medium">{w.holdReason}</p>
+              <p className="whitespace-pre-wrap text-ink-300">{task.review_hold.reason}</p>
+              {!!task.review_hold.concerns.length && (
+                <p className="font-mono text-xs text-ink-400">{task.review_hold.concerns.join(", ")}</p>
+              )}
+            </div>
+          )}
           <Field label={t("human.notes")}>
             <Textarea name="notes" required minLength={5} maxLength={2000} />
           </Field>

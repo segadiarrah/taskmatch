@@ -33,6 +33,7 @@ function HumanTasksContent() {
   const c = humanCopy[locale];
   const [view, setView] = useState<View>("request");
   const [categories, setCategories] = useState<Category[]>([]);
+  const [automaticReview, setAutomaticReview] = useState(false);
   const [worker, setWorker] = useState<Worker | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -52,10 +53,11 @@ function HumanTasksContent() {
     setError("");
     try {
       const [taxonomy, profile] = await Promise.all([
-        apiGet<{ categories: Category[] }>("/v1/human-tasks/taxonomy"),
+        apiGet<{ categories: Category[]; automatic_publication_review?: boolean }>("/v1/human-tasks/taxonomy"),
         apiGet<Worker | null>("/v1/workers/me"),
       ]);
       setCategories(taxonomy.categories);
+      setAutomaticReview(!!taxonomy.automatic_publication_review);
       setWorker(profile);
     } catch (e) {
       setError(safeError(e, c.error));
@@ -142,6 +144,7 @@ function HumanTasksContent() {
             <div className="grid items-start gap-6 lg:grid-cols-[1.15fr_1fr]">
               <RequestForm
                 categories={categories}
+                automaticReview={automaticReview}
                 name={user?.full_name || "TaskMatch"}
                 busy={busy}
                 act={act}

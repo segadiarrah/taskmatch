@@ -162,12 +162,17 @@ async def publish(db, task_id, user, review):
         raise HTTPException(404, 'Human Task not found')
     if job.client_user_id == user.id:
         raise HTTPException(403, 'Independent publication review is required')
+    return await approve(db, job, task, actor_type='user', actor_id=str(user.id), payload=review.model_dump())
+
+
+async def approve(db, job, task, *, actor_type, actor_id, payload):
+    """Open a reviewed mission to payment. ``job`` is locked by the caller."""
     if job.status not in ('draft', 'quoted'):
         raise HTTPException(409, 'The job is no longer awaiting publication')
     validate_policy(HumanTaskContract.model_validate(task.human_contract_json))
     task.human_policy_status = 'approved'
-    await log_audit(db, actor_type='user', actor_id=str(user.id), action='human_task.policy_approved',
-                    entity_type='task', entity_id=str(task.id), payload=review.model_dump())
+    await log_audit(db, actor_type=actor_type, actor_id=actor_id, action='human_task.policy_approved',
+                    entity_type='task', entity_id=str(task.id), payload=payload)
     await db.flush()
     pending = await db.scalar(select(Task.id).where(Task.job_id == job.id,
                                 Task.human_policy_status != 'approved').limit(1))

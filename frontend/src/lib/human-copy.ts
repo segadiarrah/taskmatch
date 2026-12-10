@@ -772,6 +772,28 @@ const workerEn = {
     "Skills you added after the verification are checked by our team before you can take missions that need them.",
   stillMissing: "Before you can accept a paid mission:",
   savedPending: "Your profile is waiting for verification by our team.",
+  reviewPendingAuto:
+    "Your profile is being checked automatically: your details and the skills you ticked. It usually takes less than a minute, and this page shows the result by itself. You have nothing to do.",
+  reviewRejectedAuto:
+    "Your profile cannot be verified as it stands. Make the changes described below, then save your profile: it is checked again right away.",
+  contestDecision:
+    "Think this is a mistake? Write to us: a person will review the decision.",
+  reviewerNoteAuto:
+    "What to change",
+  newSkillPendingAuto:
+    "Some of your skills are not verified yet. You can already accept missions that need your verified skills.",
+  otherSkillsNote:
+    "To get the other skills verified",
+  savedPendingAuto:
+    "Your profile is being checked: the result will appear here in a moment.",
+  deadlineHintAuto:
+    "Every mission is checked automatically before it can be paid and published, usually within a minute. A mission that needs a closer look is reviewed by our team, which can take up to 24 hours.",
+  missionReviewAuto:
+    "This mission is being checked automatically before it can be paid. It usually takes less than a minute: this page updates by itself.",
+  missionReviewHeld:
+    "This mission needs a closer look from our team before it can be paid. You have nothing to do: we will get back to you, usually within 24 hours.",
+  holdReason:
+    "Why the automatic check held this mission",
   countryChange: "Changing the country sends your profile back for verification.",
   chooseLanguage: "Choose at least one language.",
   timezoneHint: "Used to show deadlines at your local time.",
@@ -840,6 +862,28 @@ const workerFr: WorkerCopy = {
     "Les compétences ajoutées après la vérification sont contrôlées par notre équipe avant que vous puissiez accepter les missions qui les demandent.",
   stillMissing: "Avant de pouvoir accepter une mission rémunérée :",
   savedPending: "Votre profil attend la vérification de notre équipe.",
+  reviewPendingAuto:
+    "Votre profil est vérifié automatiquement : vos informations et les compétences que vous avez cochées. Cela prend en général moins d’une minute et cette page affiche le résultat d’elle-même. Vous n’avez rien à faire.",
+  reviewRejectedAuto:
+    "Votre profil ne peut pas être vérifié en l’état. Faites les modifications décrites ci-dessous, puis enregistrez votre profil : il est revérifié aussitôt.",
+  contestDecision:
+    "Cette décision vous semble erronée ? Écrivez-nous : une personne la réexaminera.",
+  reviewerNoteAuto:
+    "Ce qu’il faut modifier",
+  newSkillPendingAuto:
+    "Certaines de vos compétences ne sont pas encore vérifiées. Vous pouvez déjà accepter les missions qui demandent vos compétences vérifiées.",
+  otherSkillsNote:
+    "Pour faire vérifier les autres compétences",
+  savedPendingAuto:
+    "Votre profil est en cours de vérification : le résultat s’affiche ici dans un instant.",
+  deadlineHintAuto:
+    "Chaque mission est vérifiée automatiquement avant de pouvoir être payée et publiée, en général en moins d’une minute. Une mission qui demande un examen plus poussé est relue par notre équipe, ce qui peut prendre jusqu’à 24 heures.",
+  missionReviewAuto:
+    "Cette mission est vérifiée automatiquement avant de pouvoir être payée. Cela prend en général moins d’une minute : cette page se met à jour d’elle-même.",
+  missionReviewHeld:
+    "Cette mission demande un examen plus poussé par notre équipe avant de pouvoir être payée. Vous n’avez rien à faire : nous revenons vers vous, en général sous 24 heures.",
+  holdReason:
+    "Pourquoi la vérification automatique a retenu cette mission",
   countryChange: "Changer de pays renvoie votre profil en vérification.",
   chooseLanguage: "Choisissez au moins une langue.",
   timezoneHint: "Sert à afficher les échéances à votre heure locale.",
@@ -907,6 +951,28 @@ const workerEs: WorkerCopy = {
     "Las competencias añadidas después de la verificación las revisa nuestro equipo antes de que puedas aceptar misiones que las requieran.",
   stillMissing: "Antes de poder aceptar una misión remunerada:",
   savedPending: "Tu perfil está pendiente de la verificación de nuestro equipo.",
+  reviewPendingAuto:
+    "Tu perfil se verifica automáticamente: tus datos y las competencias que marcaste. Suele tardar menos de un minuto y esta página muestra el resultado por sí sola. No tienes que hacer nada.",
+  reviewRejectedAuto:
+    "Tu perfil no puede verificarse tal como está. Haz los cambios que se indican abajo y guarda tu perfil: se vuelve a verificar enseguida.",
+  contestDecision:
+    "¿Crees que es un error? Escríbenos: una persona revisará la decisión.",
+  reviewerNoteAuto:
+    "Qué hay que cambiar",
+  newSkillPendingAuto:
+    "Algunas de tus competencias aún no están verificadas. Ya puedes aceptar misiones que requieran tus competencias verificadas.",
+  otherSkillsNote:
+    "Para verificar las demás competencias",
+  savedPendingAuto:
+    "Tu perfil se está verificando: el resultado aparecerá aquí en un momento.",
+  deadlineHintAuto:
+    "Cada misión se verifica automáticamente antes de poder pagarse y publicarse, normalmente en menos de un minuto. Si una misión requiere un examen más detallado, la revisa nuestro equipo, lo que puede tardar hasta 24 horas.",
+  missionReviewAuto:
+    "Esta misión se está verificando automáticamente antes de poder pagarse. Suele tardar menos de un minuto: esta página se actualiza sola.",
+  missionReviewHeld:
+    "Esta misión requiere un examen más detallado de nuestro equipo antes de poder pagarse. No tienes que hacer nada: te responderemos, normalmente en 24 horas.",
+  holdReason:
+    "Por qué la verificación automática retuvo esta misión",
   countryChange: "Cambiar de país devuelve tu perfil a verificación.",
   chooseLanguage: "Elige al menos un idioma.",
   timezoneHint: "Sirve para mostrar los plazos en tu hora local.",
@@ -973,6 +1039,28 @@ const workerPt: WorkerCopy = {
     "As competências adicionadas depois da verificação são analisadas pela nossa equipa antes de poder aceitar missões que as exijam.",
   stillMissing: "Antes de poder aceitar uma missão remunerada:",
   savedPending: "O seu perfil aguarda a verificação da nossa equipa.",
+  reviewPendingAuto:
+    "O seu perfil é verificado automaticamente: os seus dados e as competências que marcou. Costuma demorar menos de um minuto e esta página mostra o resultado por si só. Não precisa de fazer nada.",
+  reviewRejectedAuto:
+    "O seu perfil não pode ser verificado tal como está. Faça as alterações indicadas abaixo e guarde o perfil: ele é verificado novamente de imediato.",
+  contestDecision:
+    "Considera que é um erro? Escreva-nos: uma pessoa irá rever a decisão.",
+  reviewerNoteAuto:
+    "O que alterar",
+  newSkillPendingAuto:
+    "Algumas das suas competências ainda não estão verificadas. Já pode aceitar missões que exijam as suas competências verificadas.",
+  otherSkillsNote:
+    "Para verificar as outras competências",
+  savedPendingAuto:
+    "O seu perfil está a ser verificado: o resultado aparece aqui dentro de instantes.",
+  deadlineHintAuto:
+    "Cada missão é verificada automaticamente antes de poder ser paga e publicada, normalmente em menos de um minuto. Uma missão que exija uma análise mais aprofundada é revista pela nossa equipa, o que pode demorar até 24 horas.",
+  missionReviewAuto:
+    "Esta missão está a ser verificada automaticamente antes de poder ser paga. Costuma demorar menos de um minuto: esta página atualiza-se sozinha.",
+  missionReviewHeld:
+    "Esta missão precisa de uma análise mais aprofundada da nossa equipa antes de poder ser paga. Não precisa de fazer nada: entraremos em contacto, normalmente em 24 horas.",
+  holdReason:
+    "Porque é que a verificação automática reteve esta missão",
   countryChange: "Mudar de país envia o seu perfil novamente para verificação.",
   chooseLanguage: "Escolha pelo menos um idioma.",
   timezoneHint: "Serve para mostrar os prazos na sua hora local.",
@@ -1038,6 +1126,28 @@ const workerZh: WorkerCopy = {
   newSkillPending: "验证后新增的技能需由我们的团队审核，之后您才能接受需要这些技能的任务。",
   stillMissing: "接受有偿任务前，还需要：",
   savedPending: "您的资料正在等待我们团队的验证。",
+  reviewPendingAuto:
+    "系统正在自动审核您的资料，包括您的信息和您勾选的技能。通常不到一分钟即可完成，结果会自动显示在此页面，您无需任何操作。",
+  reviewRejectedAuto:
+    "您的资料目前无法通过验证。请按下方说明修改并保存资料，系统会立即重新审核。",
+  contestDecision:
+    "认为结果有误？请联系我们，我们会安排人工复核。",
+  reviewerNoteAuto:
+    "需要修改的内容",
+  newSkillPendingAuto:
+    "您的部分技能尚未通过验证。您已经可以接受需要已验证技能的任务。",
+  otherSkillsNote:
+    "如何让其他技能通过验证",
+  savedPendingAuto:
+    "您的资料正在审核中，结果稍后会显示在这里。",
+  deadlineHintAuto:
+    "每项任务在付款和发布前都会自动审核，通常不到一分钟。需要进一步核查的任务将由我们的团队审核，最长可能需要 24 小时。",
+  missionReviewAuto:
+    "此任务正在自动审核，通过后即可付款。通常不到一分钟，本页面会自动更新。",
+  missionReviewHeld:
+    "此任务需要我们的团队进一步核查后才能付款。您无需任何操作，我们通常会在 24 小时内与您联系。",
+  holdReason:
+    "自动审核暂缓此任务的原因",
   countryChange: "更改国家或地区后，您的资料需要重新验证。",
   chooseLanguage: "请至少选择一种语言。",
   timezoneHint: "用于按您的当地时间显示截止时间。",

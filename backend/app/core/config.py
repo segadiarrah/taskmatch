@@ -102,6 +102,16 @@ class Settings(BaseSettings):
 
     HUMAN_TASKS_ENABLED: bool = False
 
+    # -- Automatic review (Claude) ---------------------------------------------
+    # Worker profiles and missions are checked by Claude instead of waiting for
+    # an operator. Off, or without a key, both stay in the operator's queue.
+    AI_REVIEW_ENABLED: bool = False
+    AI_REVIEW_MISSIONS: bool = True
+    AI_REVIEW_MODEL: str = "claude-opus-5-5"
+    ANTHROPIC_API_KEY: str | None = None
+    # Used once when the main key is rejected, rate limited or out of credit.
+    ANTHROPIC_API_KEY_FALLBACK: str | None = None
+
     # -- CORS -----------------------------------------------------------------
     CORS_ORIGINS: list[str] = Field(default=["http://localhost:3000"])
 
