@@ -57,7 +57,20 @@ async def create_review(
     if current_user.role != "admin" and job.client_user_id != current_user.id:
         raise HTTPException(403, "Only the requester or an administrator can review")
     await require_task_access(db, task, current_user)
-    if submission.status not in (SubmissionStatus.submitted, SubmissionStatus.under_review):
+    # The operator's team arbitrates disputes: after a client's last refusal closed a person's
+    # mission, an administrator can still decide that the delivery was good.
+    overruling = (
+        str(getattr(current_user.role, "value", current_user.role)) == "admin"
+        and body.decision == "approved"
+        and submission.status == SubmissionStatus.rejected
+        and task.status == "cancelled"
+        and job.status not in ("cancelled", "completed")
+        and bool(task.human_contract_json)
+        and submission.id == await db.scalar(
+            select(Submission.id).where(Submission.task_id == task.id)
+            .order_by(Submission.created_at.desc(), Submission.id.desc()).limit(1))
+    )
+    if submission.status not in (SubmissionStatus.submitted, SubmissionStatus.under_review) and not overruling:
         raise HTTPException(status_code=409, detail="Submission has already been reviewed")
     from app.services.task_execution import accepted_line, sega, queue_task
     from app.models.agent import Agent
@@ -114,6 +127,16 @@ async def create_review(
     if task.human_contract_json:
         await log_audit(db, actor_type='user', actor_id=str(current_user.id), action='human_task.review_decided',
                         entity_type='task', entity_id=str(task.id), payload={'decision': body.decision})
+    if overruling:
+        await log_audit(db, actor_type='user', actor_id=str(current_user.id), action='human_task.refusal_overruled',
+                        entity_type='task', entity_id=str(task.id),
+                        payload={'submission_id': str(submission_id), 'job_id': str(job.id)})
+    refused_for_good = task.status == "cancelled"
+    if (human_work and reviewer_type == ReviewerType.client
+            and (body.decision == "rejected" or refused_for_good)):
+        # A refusal of a person's work is a dispute: the operator's team arbitrates it.
+        from app.services.bank_payouts import announce_dispute
+        await announce_dispute(db, job_id=job.id, task_id=task.id, final=refused_for_good)
     return ReviewResponse.model_validate(review)
 
 

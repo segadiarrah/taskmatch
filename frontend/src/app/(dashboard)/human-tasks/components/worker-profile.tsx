@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { PAYOUT_RETURN, payoutStage, type PayoutStatus } from "@/lib/billing";
-import { ApiError, apiGet, apiPost, apiPut } from "@/lib/api";
+import { ApiError, apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
 import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
 import { Button } from "@/components/ui/button";
@@ -43,12 +43,15 @@ export function reasonSentence(reason: string, locale: keyof typeof workerCopy):
 export function WorkerProfile({
   worker,
   categories,
+  bankPayouts = false,
   busy,
   act,
   onSaved,
 }: {
   worker: Worker | null;
   categories: Category[];
+  /** Whether TaskMatch pays by bank transfer, known before a profile exists. */
+  bankPayouts?: boolean;
   busy: boolean;
   act: Action;
   onSaved: (p: Worker) => void;
@@ -158,6 +161,38 @@ export function WorkerProfile({
         ? `${t("human.saved")}. ${profile.automatic_review ? w.savedPendingAuto : w.savedPending}`
         : undefined;
     }, saveResult.report);
+  }
+  const bankResult = useFeedback();
+  const byTransfer = worker ? !!worker.payout_methods?.bank_transfer : bankPayouts;
+  // Servers that do not say how they pay only know the hosted payout account.
+  const byAccount = worker?.payout_methods ? worker.payout_methods.stripe : !byTransfer;
+  const paymentWaiting = byTransfer && !!worker?.payout_waiting;
+  useEffect(() => {
+    // Money is waiting for an account number: show where to type it.
+    if (paymentWaiting && paymentSection.current) paymentSection.current.open = true;
+  }, [paymentWaiting]);
+  function saveBankDetails(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const f = new FormData(form);
+    void act(async () => {
+      try {
+        const saved = await apiPut<Worker>("/v1/workers/me/payout-details", {
+          holder_name: String(f.get("holder_name") || ""),
+          iban: String(f.get("iban") || ""),
+          bic: String(f.get("bic") || "") || null,
+        });
+        form.reset();
+        onSaved(saved);
+        return w.bankSaved;
+      } catch (error) {
+        // The server names the field a bank would refuse.
+        const detail = error instanceof ApiError ? (error.body as { detail?: { field?: string } })?.detail : null;
+        const sentence = detail?.field && (w as Record<string, string>)[`bankInvalid_${detail.field}`];
+        if (sentence) throw new Error(sentence);
+        throw error;
+      }
+    }, bankResult.report);
   }
   function configurePayouts() {
     void act(async () => {
@@ -370,25 +405,88 @@ export function WorkerProfile({
       <details ref={paymentSection} className="border-t border-ink-800 pt-5">
         <summary className="cursor-pointer text-sm font-semibold">{c.paymentDetails}</summary>
         <div className="mt-4 space-y-4">
-          <p className="text-sm text-ink-400">{c.setupLater}</p>
-          <p className="text-sm leading-6 text-ink-400">{w.payoutsIntro}</p>
+          {byTransfer ? (
+            <>
+              <p className="text-sm leading-6 text-ink-400">{w.bankIntro}</p>
+              {paymentWaiting && (
+                <p role="status" className="rounded-lg border border-signal-500/40 bg-signal-500/10 p-3 text-sm leading-6">
+                  {w.bankWaiting}
+                </p>
+              )}
+              {worker?.payout_details && (
+                <p className="text-sm leading-6" data-testid="bank-on-file">
+                  <strong>{w.bankCurrent}</strong> {worker.payout_details.holder_name} ·{" "}
+                  <span className="font-mono">{worker.payout_details.iban_masked}</span>
+                  <br />
+                  <span className="text-ink-400">{w.bankReplace}</span>{" "}
+                  <button
+                    type="button"
+                    className="text-signal-400 underline disabled:opacity-50"
+                    disabled={busy}
+                    onClick={() =>
+                      void act(async () => {
+                        onSaved(await apiDelete<Worker>("/v1/workers/me/payout-details"));
+                        return w.bankRemoved;
+                      }, bankResult.report)
+                    }
+                  >
+                    {w.bankRemove}
+                  </button>
+                </p>
+              )}
+              <form onSubmit={saveBankDetails} className="space-y-4" aria-label={w.bankSave}>
+                <Field label={w.bankHolder}>
+                  <Input name="holder_name" required maxLength={140} autoComplete="name" disabled={!worker} />
+                </Field>
+                <Field label={w.bankIban}>
+                  <Input
+                    name="iban"
+                    required
+                    maxLength={42}
+                    autoComplete="off"
+                    spellCheck={false}
+                    className="font-mono"
+                    disabled={!worker}
+                  />
+                </Field>
+                <Field label={w.bankBic}>
+                  <Input name="bic" maxLength={11} autoComplete="off" spellCheck={false} className="font-mono" disabled={!worker} />
+                </Field>
+                <p className="text-xs leading-5 text-ink-400">{w.bankPrivacy}</p>
+                <Button type="submit" variant="outline" disabled={busy || !worker}>
+                  {w.bankSave}
+                </Button>
+                <ActionFeedback feedback={bankResult.feedback} onDismiss={bankResult.clear} />
+              </form>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-ink-400">{c.setupLater}</p>
+              <p className="text-sm leading-6 text-ink-400">{w.payoutsIntro}</p>
+            </>
+          )}
           {worker?.payment_eligible && <p className="text-xs text-ink-400">{t("human.eligible")}</p>}
-          <div className="flex flex-wrap gap-3">
-            <Button type="button" variant="outline" disabled={busy || !worker} onClick={configurePayouts}>
-              {t("human.payments")}
-            </Button>
-            {worker?.payout_account && (
-              <Button
-                type="button"
-                variant="ghost"
-                disabled={busy}
-                onClick={() => void act(refreshPayouts, payoutResult.report)}
-              >
-                {t("human.sync")}
-              </Button>
-            )}
-          </div>
-          <ActionFeedback feedback={payoutResult.feedback} onDismiss={payoutResult.clear} />
+          {byAccount && (
+            <>
+              {byTransfer && <p className="border-t border-ink-800 pt-4 text-sm leading-6 text-ink-400">{w.stripeOption}</p>}
+              <div className="flex flex-wrap gap-3">
+                <Button type="button" variant="outline" disabled={busy || !worker} onClick={configurePayouts}>
+                  {t("human.payments")}
+                </Button>
+                {worker?.payout_account && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy}
+                    onClick={() => void act(refreshPayouts, payoutResult.report)}
+                  >
+                    {t("human.sync")}
+                  </Button>
+                )}
+              </div>
+              <ActionFeedback feedback={payoutResult.feedback} onDismiss={payoutResult.clear} />
+            </>
+          )}
         </div>
       </details>
       {worker?.agent_id && <DirectorySettings key={worker.agent_id} agentId={worker.agent_id} />}

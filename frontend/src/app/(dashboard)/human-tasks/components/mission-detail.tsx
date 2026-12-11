@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { apiGet, apiPost } from "@/lib/api";
 import { humanCopy, workerCopy } from "@/lib/human-copy";
 import { useTranslation } from "@/lib/i18n";
@@ -56,6 +57,7 @@ export function MissionDetail({
   const [submissions, setSubmissions] = useState<Submission[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmOverrule, setConfirmOverrule] = useState(false);
   // Each action shows its outcome beside its own button, not at the top of the page.
   const tools = useFeedback();
   const publishResult = useFeedback();
@@ -392,6 +394,52 @@ export function MissionDetail({
             )}
         </article>
       ))}
+      {task.actions?.can_overrule && submissions.some((s) => s.status === "rejected") && (
+        // The client's last refusal closed the mission; the operator's team can still decide for the worker.
+        <div className="space-y-3 border-t border-ink-800 pt-5" data-testid="overrule">
+          <p className="text-sm leading-6 text-ink-400">{w.overruleNote}</p>
+          {confirmOverrule ? (
+            <div className="flex flex-wrap gap-3">
+              <Button
+                disabled={busy}
+                onClick={() =>
+                  void act(async () => {
+                    const refused = submissions.find((s) => s.status === "rejected");
+                    if (!refused) return;
+                    await apiPost(`/v1/submissions/${refused.id}/reviews`, {
+                      submission_id: refused.id,
+                      decision: "approved",
+                      notes: null,
+                    });
+                    setConfirmOverrule(false);
+                    onChanged();
+                    return w.overruled;
+                  }, reviewResult.report)
+                }
+              >
+                {w.overruleConfirm}
+              </Button>
+              <Button variant="ghost" disabled={busy} onClick={() => setConfirmOverrule(false)}>
+                {c.previous}
+              </Button>
+            </div>
+          ) : (
+            <Button variant="outline" disabled={busy} onClick={() => setConfirmOverrule(true)}>
+              {w.overrule}
+            </Button>
+          )}
+          <ActionFeedback feedback={reviewResult.feedback} onDismiss={reviewResult.clear} />
+        </div>
+      )}
+      {role !== "admin" && submissions.length > 0 && (
+        // Delivered work can be disagreed on: both sides are told who decides.
+        <p className="border-t border-ink-800 pt-4 text-xs leading-5 text-ink-400" data-testid="dispute-note">
+          {w.disputeNote}{" "}
+          <Link href="/company/contact" className="text-signal-400 underline">
+            {w.disputeLink}
+          </Link>
+        </p>
+      )}
       {task.actions?.can_accept && (
         <Button
           disabled={busy}
@@ -402,7 +450,7 @@ export function MissionDetail({
             }, acceptResult.report)
           }
         >
-          {t("human.accept")}
+          {role === "admin" ? w.acceptForClient : t("human.accept")}
         </Button>
       )}
       <ActionFeedback feedback={acceptResult.feedback} onDismiss={acceptResult.clear} />

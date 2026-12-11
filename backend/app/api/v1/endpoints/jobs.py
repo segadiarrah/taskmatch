@@ -862,6 +862,10 @@ async def dispute_job(
         entity_id=str(job.id),
         payload={"reason": body.reason[:500], "tasks_reverted": reverted},
     )
+    if role != "admin" and any(t.human_contract_json for t in tasks):
+        # A person's work is contested: the money stays held and the operator's team arbitrates.
+        from app.services.bank_payouts import announce_dispute
+        await announce_dispute(db, job_id=job.id, final=False)
     if job.billing_mode == "legacy_manual":
         await db.commit()
         background_tasks.add_task(_run_revision, job_id, body.reason)

@@ -127,6 +127,14 @@ class PublicationReview(StrictModel):
     notes: str = Field(min_length=5, max_length=2000)
 
 
+class PayoutDetailsUpdate(StrictModel):
+    # Checked for real by the payout service, which names the wrong field; these bounds only
+    # keep absurd input out.
+    holder_name: str = Field(max_length=200)
+    iban: str = Field(max_length=60)
+    bic: str | None = Field(default=None, max_length=20)
+
+
 class WorkerVerification(StrictModel):
     verification_status: Literal['verified', 'rejected', 'pending']
     attested_skills: list[str] = Field(default_factory=list, max_length=30)

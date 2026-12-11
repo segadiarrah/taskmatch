@@ -34,6 +34,7 @@ function HumanTasksContent() {
   const [view, setView] = useState<View>("request");
   const [categories, setCategories] = useState<Category[]>([]);
   const [automaticReview, setAutomaticReview] = useState(false);
+  const [bankPayouts, setBankPayouts] = useState(false);
   const [worker, setWorker] = useState<Worker | null>(null);
   const [selected, setSelected] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -46,18 +47,21 @@ function HumanTasksContent() {
     const v = searchParams.get("view");
     if (["request", "work", "earnings", "agents", "review"].includes(v || ""))
       setView(v as View);
-    setSelected(null);
+    // A link can open one mission directly: the operator's alerts point at the mission to settle.
+    const mission = searchParams.get("mission") || "";
+    setSelected(/^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(mission) ? mission : null);
   }, [searchParams]);
   const load = useCallback(async () => {
     setLoading(true);
     setError("");
     try {
       const [taxonomy, profile] = await Promise.all([
-        apiGet<{ categories: Category[]; automatic_publication_review?: boolean }>("/v1/human-tasks/taxonomy"),
+        apiGet<{ categories: Category[]; automatic_publication_review?: boolean; bank_transfer_payouts?: boolean }>("/v1/human-tasks/taxonomy"),
         apiGet<Worker | null>("/v1/workers/me"),
       ]);
       setCategories(taxonomy.categories);
       setAutomaticReview(!!taxonomy.automatic_publication_review);
+      setBankPayouts(!!taxonomy.bank_transfer_payouts);
       setWorker(profile);
     } catch (e) {
       setError(safeError(e, c.error));
@@ -162,6 +166,7 @@ function HumanTasksContent() {
               <WorkerProfile
                 worker={worker}
                 categories={categories}
+                bankPayouts={bankPayouts}
                 busy={busy}
                 act={act}
                 onSaved={(p) => {

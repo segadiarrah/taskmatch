@@ -100,7 +100,11 @@ async def earnings(skip: int = Query(0, ge=0), limit: int = Query(12, ge=1, le=1
             group['pending_minor'] += int(Decimal(amount) * 100)
     return {'items': [{'id': str(p.id), 'task_title': title or job_title,
                        'net_amount_minor': int(Decimal(p.net_amount) * 100), 'currency': p.currency,
-                       'status': p.payment_status, 'created_at': p.created_at} for p, title, job_title in rows],
+                       'status': p.payment_status, 'created_at': p.created_at,
+                       # 'bank_transfer': the operator pays on the worker's declared account.
+                       'method': 'bank_transfer' if p.provider == 'bank_transfer' else 'payout_account',
+                       'reference': p.provider_ref if p.provider == 'bank_transfer' else None}
+                      for p, title, job_title in rows],
             'by_currency': [by_currency[c] for c in sorted(by_currency)], 'total': total, 'skip': skip, 'limit': limit}
 
 

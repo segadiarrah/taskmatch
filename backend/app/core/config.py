@@ -107,6 +107,10 @@ class Settings(BaseSettings):
     # an operator. Off, or without a key, both stay in the operator's queue.
     AI_REVIEW_ENABLED: bool = False
     AI_REVIEW_MISSIONS: bool = True
+    # The operator pays accepted work by bank transfer when the worker has no ready payout account.
+    BANK_PAYOUTS_ENABLED: bool = False
+    # Offer workers the hosted payout account. Turn off while the provider refuses new accounts.
+    STRIPE_CONNECT_ONBOARDING: bool = True
     AI_REVIEW_MODEL: str = "claude-opus-5-5"
     ANTHROPIC_API_KEY: str | None = None
     # Used once when the main key is rejected, rate limited or out of credit.

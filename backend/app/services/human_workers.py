@@ -47,7 +47,11 @@ async def eligibility(db, user_id, task=None, *, accepting=True):
     if (not account or not account.account_id or not account.payouts_enabled
             or not account.transfers_enabled
             or account.livemode != (settings.STRIPE_MODE == 'live')):
-        reasons.append('payment_onboarding_required')
+        from app.services import bank_payouts
+        # The operator then pays by bank transfer and asks for the account only when money is due:
+        # nobody is kept from a mission for not having typed bank details yet.
+        if not bank_payouts.enabled():
+            reasons.append('payment_onboarding_required')
     return reasons
 
 

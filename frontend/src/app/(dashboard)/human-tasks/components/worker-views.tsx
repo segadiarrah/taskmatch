@@ -153,10 +153,14 @@ interface Earnings {
   currency: string;
   status: string;
   created_at: string;
+  /** "bank_transfer" when TaskMatch pays this work itself, on the worker's bank account. */
+  method?: string;
+  reference?: string | null;
 }
 export function EarningsView({ refresh }: { refresh: number }) {
   const { t, locale } = useTranslation();
   const c = humanCopy[locale];
+  const w = workerCopy[locale];
   const data = usePage<Earnings>("/v1/worker-portal/earnings", refresh);
   return (
     <section className={panel}>
@@ -179,6 +183,20 @@ export function EarningsView({ refresh }: { refresh: number }) {
                 <p className="mt-2 text-xs text-ink-400">
                   {new Date(e.created_at).toLocaleDateString(locale)}
                 </p>
+                {e.method === "bank_transfer" && e.status === "releasable" && (
+                  <p className="mt-1 text-xs text-ink-400">{w.transferPreparing}</p>
+                )}
+                {e.method === "bank_transfer" && e.status === "paid" && (
+                  <p className="mt-1 text-xs text-ink-400">
+                    {w.paidByTransfer}
+                    {e.reference && (
+                      <>
+                        {" · "}
+                        {w.transferReference} <span className="font-mono">{e.reference}</span>
+                      </>
+                    )}
+                  </p>
+                )}
               </div>
               <div className="flex items-center gap-4">
                 <strong className="font-mono text-signal-700">

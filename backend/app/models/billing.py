@@ -99,6 +99,21 @@ class StripeConnectAccount(TimestampMixin, Base):
     livemode: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
 
 
+class PayoutDetails(TimestampMixin, Base):
+    """Bank account a worker asked to be paid on when the operator settles by transfer."""
+
+    __tablename__ = "payout_details"
+    user_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="CASCADE"), primary_key=True
+    )
+    holder_name: Mapped[str] = mapped_column(String(140), nullable=False)
+    # Encrypted by the vault; only the country and the last four characters stay readable.
+    iban_encrypted: Mapped[str] = mapped_column(Text, nullable=False)
+    iban_country: Mapped[str] = mapped_column(String(2), nullable=False)
+    iban_last4: Mapped[str] = mapped_column(String(4), nullable=False)
+    bic: Mapped[str | None] = mapped_column(String(11))
+
+
 class StripeEvent(TimestampMixin, Base):
     __tablename__ = "stripe_events"
     id: Mapped[str] = mapped_column(String(255), primary_key=True)

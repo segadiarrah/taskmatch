@@ -144,11 +144,16 @@ async def queue_payouts(db, job):
             )
         )
     ).scalars()
+    from app.services import bank_payouts
     for payment in payments:
-        await enqueue_operation(db, "transfer", payment.id, f"transfer:{payment.id}")
+        # No ready payout account but a declared bank account: the operator pays by transfer.
+        if not await bank_payouts.route(db, payment):
+            await enqueue_operation(db, "transfer", payment.id, f"transfer:{payment.id}")
 
 
 async def queue_user_payouts(db, user_id):
+    from app.services import bank_payouts
+    await bank_payouts.back_to_account(db, user_id)
     rows = (
         await db.execute(
             select(PaymentRecord)

@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timedelta
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import or_, select, update
 from sqlalchemy.orm import lazyload
 
 from app.middleware.audit import log_audit
@@ -25,6 +25,10 @@ class BillingBlocked(Exception):  # noqa: N818 - public worker exception contrac
 
 class TransferSettlementMismatch(BillingBlocked):  # noqa: N818
     """The charge cannot fund the reserved transfer in its agreed currency."""
+
+
+def _not_settled_by_bank():
+    return or_(PaymentRecord.provider != "bank_transfer", PaymentRecord.payment_status != "paid")
 
 
 async def request_refund(db, job, user):
@@ -319,7 +323,7 @@ async def transfer(operation_id, factory):
             await db.execute(
                 select(PaymentRecord.net_amount, PaymentRecord.currency).where(
                     PaymentRecord.funding_id == funding.id,
-                    PaymentRecord.provider == "stripe_connect",
+                    PaymentRecord.provider.in_(("stripe_connect", "bank_transfer")),
                 )
             )
         ).all()
@@ -567,7 +571,8 @@ async def refund(operation_id, factory, *, reversal_only=False):
             funding.last_error = None
             await db.execute(
                 update(PaymentRecord)
-                .where(PaymentRecord.funding_id == funding.id)
+                # A bank transfer already sent cannot be taken back: its record stays paid.
+                .where(PaymentRecord.funding_id == funding.id, _not_settled_by_bank())
                 .values(payment_status="refunded" if funding.status == "refunded" else "blocked")
             )
         await db.commit()

@@ -461,6 +461,154 @@ test("the operator reads why the automatic check held a mission", async ({ page 
   await expect(page.getByRole("button", { name: "Approve publication", exact: true })).toBeVisible();
 });
 
+test("a verified worker takes missions before giving bank details and is asked for them when money is due", async ({ page }) => {
+  await session(page);
+  const base = {
+    agent_id: "agent", user_id: "owner", full_name: "Worker", country: "FR", languages: ["fr"], timezone: "Europe/Paris",
+    skills: ["translation"], attested_skills: ["translation"], available: true, data_consent: true,
+    service_area: "Lyon", desired_rate_minor: 2000, verification_status: "verified", verification_note: null,
+    automatic_review: true, payout_account: false,
+    // No bank details yet, and nothing stands in the way of a mission.
+    payment_eligible: true, eligibility_reasons: [] as string[],
+    payout_methods: { bank_transfer: true, stripe: false },
+    payout_details: null as null | { holder_name: string; iban_masked: string; bic: string | null },
+    payout_waiting: 0,
+  };
+  let current = base;
+  const sent: Record<string, unknown>[] = [];
+  await page.route("**/api/v1/workers/me", (r) => r.fulfill({ json: current }));
+  await page.route("**/api/v1/agents/agent/directory", (r) => r.fulfill({ status: 404, json: { detail: "Not found" } }));
+  await page.route("**/api/v1/workers/me/payout-details", (r) => {
+    if (r.request().method() === "DELETE") {
+      current = { ...current, payout_details: null };
+      return r.fulfill({ json: current });
+    }
+    const body = r.request().postDataJSON();
+    sent.push(body);
+    if (String(body.iban).endsWith("188")) return r.fulfill({ status: 422, json: { detail: { field: "iban" } } });
+    current = { ...current, payout_waiting: 0,
+      payout_details: { holder_name: body.holder_name, iban_masked: "FR•• •••• 0189", bic: null } };
+    return r.fulfill({ json: current });
+  });
+
+  await page.goto("/human-tasks?view=work");
+  await expect(page.getByText("Your profile is verified.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Before you can accept a paid mission:", { exact: false })).toHaveCount(0);
+  // The payment section stays folded until the worker wants it: nothing to fill in to get started.
+  await expect(page.getByRole("button", { name: "Save my bank details", exact: true })).not.toBeVisible();
+
+  // A client accepted a mission: the page opens the section and says what is needed.
+  current = { ...base, payout_waiting: 1 };
+  await page.reload();
+  await expect(page.getByText("A payment is waiting for you.", { exact: false })).toBeVisible();
+  await expect(page.getByText("TaskMatch collects the client’s payment and keeps it until the mission is accepted.",
+    { exact: false })).toBeVisible();
+  // The hosted payout account is not offered while the provider does not open any.
+  await expect(page.getByRole("button", { name: "Set up payments", exact: true })).toHaveCount(0);
+
+  await page.getByLabel("Account holder").fill("Camille Martin");
+  await page.getByLabel("IBAN", { exact: true }).fill("FR76 3000 6000 0112 3456 7890 188");
+  await page.getByRole("button", { name: "Save my bank details", exact: true }).click();
+  await expect(page.getByText("This IBAN is not valid. Check it against your bank details.", { exact: true })).toBeVisible();
+
+  await page.getByLabel("IBAN", { exact: true }).fill("FR76 3000 6000 0112 3456 7890 189");
+  await page.getByRole("button", { name: "Save my bank details", exact: true }).click();
+  await expect(page.getByText("Your bank details are saved.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("bank-on-file")).toContainText("Camille Martin");
+  await expect(page.getByTestId("bank-on-file")).toContainText("FR•• •••• 0189");
+  await expect(page.getByText("A payment is waiting for you.", { exact: false })).toHaveCount(0);
+  expect(sent.at(-1)).toEqual({ holder_name: "Camille Martin", iban: "FR76 3000 6000 0112 3456 7890 189", bic: null });
+  // The number typed is not kept on the page once saved.
+  await expect(page.getByLabel("IBAN", { exact: true })).toHaveValue("");
+
+  // The worker can take the account back without asking anyone.
+  await page.getByRole("button", { name: "Delete these details", exact: true }).click();
+  await expect(page.getByText("Your bank details were deleted.", { exact: true })).toBeVisible();
+  await expect(page.getByTestId("bank-on-file")).toHaveCount(0);
+});
+
+test("earnings say when a bank transfer is being prepared and when it was sent", async ({ page }) => {
+  await session(page);
+  await page.route("**/api/v1/worker-portal/earnings**", (r) => r.fulfill({ json: {
+    items: [
+      { id: "p1", task_title: "Proofread a brochure", net_amount_minor: 4200, currency: "EUR", status: "releasable",
+        created_at: "2026-12-10T10:00:00Z", method: "bank_transfer", reference: null },
+      { id: "p2", task_title: "Translate a menu", net_amount_minor: 1800, currency: "EUR", status: "paid",
+        created_at: "2026-12-09T10:00:00Z", method: "bank_transfer", reference: "VIR-2026-0042" },
+    ],
+    by_currency: [{ currency: "EUR", paid_minor: 1800, pending_minor: 4200 }], total: 2, skip: 0, limit: 12,
+  } }));
+  await page.goto("/human-tasks?view=earnings");
+  await expect(page.getByText("Accepted by the client: your bank transfer is being prepared.", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paid by bank transfer", { exact: false })).toBeVisible();
+  await expect(page.getByText("VIR-2026-0042", { exact: true })).toBeVisible();
+});
+
+test("both sides of a delivered mission read that the TaskMatch team settles disagreements", async ({ page }) => {
+  await session(page);
+  const mission = {
+    task_id: "task", parent_job_id: "job", principal_id: "principal", title: "Review a translation",
+    objective: "Find the errors", instructions: "Read the supplied text", status: "submitted", policy_status: "approved",
+    task_category: "translation_review", execution_mode: "remote", expected_duration: 30,
+    deadline: "2027-01-20T12:00:00Z", budget: { amount_minor: 1100 }, evidence_requirements: ["report"],
+    authorizations: ["data_owner_consent"], actions: {},
+  };
+  await page.route("**/api/v1/worker-portal/missions?**", (r) => r.fulfill({ json: { items: [mission], total: 1 } }));
+  await page.route("**/api/v1/human-tasks/task", (r) => r.fulfill({ json: mission }));
+  await page.route("**/api/v1/tasks/task/submissions", (r) => r.fulfill({ json: [
+    { id: "sub", status: "submitted", summary: "Corrected translation", output_json: { report: "Three errors fixed" } },
+  ] }));
+  await page.route("**/api/v1/tasks/task/reviews", (r) => r.fulfill({ json: [] }));
+  await page.goto("/human-tasks?view=request");
+  await page.getByRole("button", { name: /Review a translation/ }).click();
+  const note = page.getByTestId("dispute-note");
+  await expect(note).toContainText("The TaskMatch team steps in and decides.");
+  await expect(note).toContainText("the payment stays with TaskMatch");
+  await expect(note.getByRole("link", { name: "Write to us" })).toHaveAttribute("href", "/company/contact");
+});
+
+test("the operator opens a disputed mission from the alert link and decides for the worker", async ({ page }) => {
+  await session(page, "admin");
+  const id = "3f9a12c4-0000-4000-8000-000000000001";
+  let mission = {
+    task_id: id, parent_job_id: "job", principal_id: "principal", title: "Review a translation",
+    objective: "Find the errors", instructions: "Read the supplied text", status: "cancelled", policy_status: "approved",
+    task_category: "translation_review", execution_mode: "remote", expected_duration: 30,
+    deadline: "2027-01-20T12:00:00Z", budget: { amount_minor: 1100 }, evidence_requirements: ["report"],
+    authorizations: ["data_owner_consent"], actions: { can_overrule: true, can_accept: false },
+  };
+  let submission = { id: "sub", status: "rejected", summary: "Corrected translation", output_json: { report: "Three errors fixed" } };
+  const sent: unknown[] = [];
+  let accepted = false;
+  await page.route(`**/api/v1/human-tasks/${id}`, (r) => r.fulfill({ json: mission }));
+  await page.route(`**/api/v1/tasks/${id}/submissions`, (r) => r.fulfill({ json: [submission] }));
+  await page.route(`**/api/v1/tasks/${id}/reviews`, (r) => r.fulfill({ json: [] }));
+  await page.route("**/api/v1/submissions/sub/reviews", (r) => {
+    sent.push(r.request().postDataJSON());
+    submission = { ...submission, status: "approved" };
+    mission = { ...mission, status: "approved", actions: { can_overrule: false, can_accept: true } };
+    return r.fulfill({ status: 201, json: { id: "review" } });
+  });
+  await page.route("**/api/v1/jobs/job/accept", (r) => {
+    accepted = true;
+    mission = { ...mission, actions: { can_overrule: false, can_accept: false } };
+    return r.fulfill({ json: { status: "completed" } });
+  });
+  await page.goto(`/human-tasks?view=review&mission=${id}`);
+  const decision = page.getByTestId("overrule");
+  await expect(decision).toContainText("The client’s payment is still held by TaskMatch.");
+  await decision.getByRole("button", { name: "Decide for the worker", exact: true }).click();
+  expect(sent).toEqual([]);
+  await decision.getByRole("button", { name: "Confirm: the delivery is accepted", exact: true }).click();
+  await expect(page.getByTestId("overrule")).toHaveCount(0);
+  expect(sent).toEqual([{ submission_id: "sub", decision: "approved", notes: null }]);
+  await page.getByRole("button", { name: "Accept the mission in the client’s place", exact: true }).click();
+  await expect(page.getByRole("button", { name: "Accept the mission in the client’s place", exact: true })).toHaveCount(0);
+  expect(accepted).toBe(true);
+  // An administrator settles the dispute: the notice written for the two sides is not for them.
+  await expect(page.getByTestId("dispute-note")).toHaveCount(0);
+});
+
 test('brief progresses with Enter without validating hidden later steps', async ({page}) => {
   await session(page);
   await page.goto('/human-tasks?view=request');

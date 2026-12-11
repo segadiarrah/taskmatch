@@ -800,6 +800,58 @@ const workerEn = {
   payoutsIntro:
     "To be paid, you also need a payout account. Setting it up takes you to the secure page of our payment provider.",
   payoutsLater: "Nothing is wrong on your side: payouts open later, for every worker at once.",
+  bankIntro:
+    "TaskMatch collects the client’s payment and keeps it until the mission is accepted. We then pay your share by bank transfer to the account below. You can accept missions right away and fill this in later.",
+  bankWaiting:
+    "A payment is waiting for you. Tell us which account to pay: the transfer leaves as soon as it is saved.",
+  bankHolder:
+    "Account holder",
+  bankIban:
+    "IBAN",
+  bankBic:
+    "BIC (optional)",
+  bankSave:
+    "Save my bank details",
+  bankSaved:
+    "Your bank details are saved.",
+  bankCurrent:
+    "Account on file:",
+  bankReplace:
+    "To change it, enter the new account below.",
+  bankRemove:
+    "Delete these details",
+  bankRemoved:
+    "Your bank details were deleted.",
+  overruleNote:
+    "The client refused this delivery for the last time and the mission is closed. The client’s payment is still held by TaskMatch. If the delivery matches what was asked, you can decide for the worker.",
+  overrule:
+    "Decide for the worker",
+  overruleConfirm:
+    "Confirm: the delivery is accepted",
+  overruled:
+    "The delivery is accepted. Once every task of the mission is approved, accept it in the client’s place to open the payment.",
+  acceptForClient:
+    "Accept the mission in the client’s place",
+  bankInvalid_iban:
+    "This IBAN is not valid. Check it against your bank details.",
+  bankInvalid_holder_name:
+    "Enter the name of the account holder.",
+  bankInvalid_bic:
+    "This BIC is not valid. Leave the field empty if you do not know it.",
+  bankPrivacy:
+    "Your IBAN is stored encrypted and is used only to pay you.",
+  stripeOption:
+    "Prefer automatic payouts? You can also open a payout account with our payment provider.",
+  transferPreparing:
+    "Accepted by the client: your bank transfer is being prepared.",
+  paidByTransfer:
+    "Paid by bank transfer",
+  transferReference:
+    "Reference",
+  disputeNote:
+    "A disagreement about this mission? The TaskMatch team steps in and decides. Until then, the payment stays with TaskMatch.",
+  disputeLink:
+    "Write to us",
   payoutsReady: "Your payout account is ready: you can accept missions and be paid.",
   payoutsChecking:
     "Your details were sent. Our payment provider is checking them, which takes from a few minutes to a few days. There is nothing else for you to do: the status will be up to date on your next visit.",
@@ -891,6 +943,58 @@ const workerFr: WorkerCopy = {
     "Pour être payé, il vous faut aussi un compte de versement. Sa configuration se fait sur la page sécurisée de notre prestataire de paiement.",
   payoutsLater:
     "Rien n’est en cause de votre côté : les versements ouvriront plus tard, pour tous les intervenants en même temps.",
+  bankIntro:
+    "TaskMatch encaisse le paiement du client et le conserve jusqu’à l’acceptation de la mission. Nous vous versons ensuite votre part par virement, sur le compte indiqué ci-dessous. Vous pouvez accepter des missions dès maintenant et renseigner ce compte plus tard.",
+  bankWaiting:
+    "Un paiement vous attend. Indiquez le compte à créditer : le virement part dès qu’il est enregistré.",
+  bankHolder:
+    "Titulaire du compte",
+  bankIban:
+    "IBAN",
+  bankBic:
+    "BIC (facultatif)",
+  bankSave:
+    "Enregistrer mes coordonnées bancaires",
+  bankSaved:
+    "Vos coordonnées bancaires sont enregistrées.",
+  bankCurrent:
+    "Compte enregistré :",
+  bankReplace:
+    "Pour en changer, saisissez le nouveau compte ci-dessous.",
+  bankRemove:
+    "Supprimer ces coordonnées",
+  bankRemoved:
+    "Vos coordonnées bancaires ont été supprimées.",
+  overruleNote:
+    "Le client a refusé cette livraison pour la dernière fois et la mission est fermée. Son paiement est toujours conservé par TaskMatch. Si la livraison correspond à la demande, vous pouvez donner raison à l’intervenant.",
+  overrule:
+    "Donner raison à l’intervenant",
+  overruleConfirm:
+    "Confirmer : la livraison est acceptée",
+  overruled:
+    "La livraison est acceptée. Quand toutes les tâches de la mission sont approuvées, acceptez-la à la place du client pour ouvrir le versement.",
+  acceptForClient:
+    "Accepter la mission à la place du client",
+  bankInvalid_iban:
+    "Cet IBAN n’est pas valide. Vérifiez-le sur votre relevé d’identité bancaire.",
+  bankInvalid_holder_name:
+    "Indiquez le nom du titulaire du compte.",
+  bankInvalid_bic:
+    "Ce BIC n’est pas valide. Laissez le champ vide si vous ne le connaissez pas.",
+  bankPrivacy:
+    "Votre IBAN est conservé chiffré et sert uniquement à vous payer.",
+  stripeOption:
+    "Vous préférez un versement automatique ? Vous pouvez aussi ouvrir un compte de versement chez notre prestataire de paiement.",
+  transferPreparing:
+    "Acceptée par le client : votre virement est en préparation.",
+  paidByTransfer:
+    "Versé par virement",
+  transferReference:
+    "Référence",
+  disputeNote:
+    "Un désaccord sur cette mission ? L’équipe TaskMatch intervient et tranche. D’ici là, le paiement reste chez TaskMatch.",
+  disputeLink:
+    "Écrivez-nous",
   payoutsReady: "Votre compte de versement est prêt : vous pouvez accepter des missions et être payé.",
   payoutsChecking:
     "Vos informations ont bien été transmises. Notre prestataire de paiement les vérifie, ce qui prend de quelques minutes à quelques jours. Vous n’avez rien d’autre à faire : l’état sera à jour à votre prochaine visite.",
@@ -979,6 +1083,58 @@ const workerEs: WorkerCopy = {
   payoutsIntro:
     "Para cobrar, también necesitas una cuenta de cobro. Se configura en la página segura de nuestro proveedor de pagos.",
   payoutsLater: "No hay ningún problema por tu parte: los cobros se abrirán más adelante, para todos a la vez.",
+  bankIntro:
+    "TaskMatch cobra el pago del cliente y lo conserva hasta que se acepta la misión. Después te abonamos tu parte por transferencia bancaria, en la cuenta indicada abajo. Puedes aceptar misiones desde ahora y rellenar esto más tarde.",
+  bankWaiting:
+    "Tienes un pago esperando. Indícanos la cuenta donde abonarlo: la transferencia sale en cuanto se guarde.",
+  bankHolder:
+    "Titular de la cuenta",
+  bankIban:
+    "IBAN",
+  bankBic:
+    "BIC (opcional)",
+  bankSave:
+    "Guardar mis datos bancarios",
+  bankSaved:
+    "Tus datos bancarios se han guardado.",
+  bankCurrent:
+    "Cuenta registrada:",
+  bankReplace:
+    "Para cambiarla, introduce la nueva cuenta abajo.",
+  bankRemove:
+    "Eliminar estos datos",
+  bankRemoved:
+    "Tus datos bancarios se han eliminado.",
+  overruleNote:
+    "El cliente ha rechazado esta entrega por última vez y la misión está cerrada. TaskMatch sigue conservando su pago. Si la entrega corresponde a lo pedido, puedes dar la razón al trabajador.",
+  overrule:
+    "Dar la razón al trabajador",
+  overruleConfirm:
+    "Confirmar: la entrega queda aceptada",
+  overruled:
+    "La entrega queda aceptada. Cuando todas las tareas de la misión estén aprobadas, acéptala en lugar del cliente para abrir el pago.",
+  acceptForClient:
+    "Aceptar la misión en lugar del cliente",
+  bankInvalid_iban:
+    "Este IBAN no es válido. Compruébalo en los datos de tu cuenta.",
+  bankInvalid_holder_name:
+    "Indica el nombre del titular de la cuenta.",
+  bankInvalid_bic:
+    "Este BIC no es válido. Deja el campo vacío si no lo conoces.",
+  bankPrivacy:
+    "Tu IBAN se guarda cifrado y solo se usa para pagarte.",
+  stripeOption:
+    "¿Prefieres un cobro automático? También puedes abrir una cuenta de cobro con nuestro proveedor de pagos.",
+  transferPreparing:
+    "Aceptada por el cliente: tu transferencia está en preparación.",
+  paidByTransfer:
+    "Pagado por transferencia",
+  transferReference:
+    "Referencia",
+  disputeNote:
+    "¿Un desacuerdo sobre esta misión? El equipo de TaskMatch interviene y decide. Mientras tanto, el pago permanece en TaskMatch.",
+  disputeLink:
+    "Escríbenos",
   payoutsReady: "Tu cuenta de cobro está lista: puedes aceptar misiones y cobrar.",
   payoutsChecking:
     "Tus datos se han enviado. Nuestro proveedor de pagos los está comprobando, lo que tarda entre unos minutos y unos días. No tienes que hacer nada más: el estado estará al día en tu próxima visita.",
@@ -1067,6 +1223,58 @@ const workerPt: WorkerCopy = {
   payoutsIntro:
     "Para receber, precisa também de uma conta de recebimento. A configuração é feita na página segura do nosso prestador de pagamentos.",
   payoutsLater: "Não há nenhum problema do seu lado: os recebimentos abrem mais tarde, para todos ao mesmo tempo.",
+  bankIntro:
+    "A TaskMatch recebe o pagamento do cliente e o guarda até a missão ser aceita. Depois pagamos a sua parte por transferência bancária, na conta indicada abaixo. Você pode aceitar missões desde já e preencher isto mais tarde.",
+  bankWaiting:
+    "Há um pagamento à sua espera. Indique a conta a creditar: a transferência sai assim que for salva.",
+  bankHolder:
+    "Titular da conta",
+  bankIban:
+    "IBAN",
+  bankBic:
+    "BIC (opcional)",
+  bankSave:
+    "Salvar meus dados bancários",
+  bankSaved:
+    "Seus dados bancários foram salvos.",
+  bankCurrent:
+    "Conta registrada:",
+  bankReplace:
+    "Para alterá-la, informe a nova conta abaixo.",
+  bankRemove:
+    "Excluir estes dados",
+  bankRemoved:
+    "Seus dados bancários foram excluídos.",
+  overruleNote:
+    "O cliente recusou esta entrega pela última vez e a missão está encerrada. O pagamento dele continua retido pela TaskMatch. Se a entrega corresponde ao pedido, você pode dar razão ao profissional.",
+  overrule:
+    "Dar razão ao profissional",
+  overruleConfirm:
+    "Confirmar: a entrega está aceita",
+  overruled:
+    "A entrega está aceita. Quando todas as tarefas da missão estiverem aprovadas, aceite-a no lugar do cliente para liberar o pagamento.",
+  acceptForClient:
+    "Aceitar a missão no lugar do cliente",
+  bankInvalid_iban:
+    "Este IBAN não é válido. Confira nos dados da sua conta.",
+  bankInvalid_holder_name:
+    "Informe o nome do titular da conta.",
+  bankInvalid_bic:
+    "Este BIC não é válido. Deixe o campo vazio se não o souber.",
+  bankPrivacy:
+    "Seu IBAN é guardado criptografado e serve apenas para pagar você.",
+  stripeOption:
+    "Prefere um recebimento automático? Você também pode abrir uma conta de recebimento com nosso provedor de pagamentos.",
+  transferPreparing:
+    "Aceita pelo cliente: sua transferência está em preparação.",
+  paidByTransfer:
+    "Pago por transferência",
+  transferReference:
+    "Referência",
+  disputeNote:
+    "Um desacordo sobre esta missão? A equipe da TaskMatch intervém e decide. Até lá, o pagamento fica com a TaskMatch.",
+  disputeLink:
+    "Escreva para nós",
   payoutsReady: "A sua conta de recebimento está pronta: pode aceitar missões e receber.",
   payoutsChecking:
     "Os seus dados foram enviados. O nosso prestador de pagamentos está a verificá-los, o que demora de alguns minutos a alguns dias. Não precisa de fazer mais nada: o estado estará atualizado na sua próxima visita.",
@@ -1153,6 +1361,58 @@ const workerZh: WorkerCopy = {
   timezoneHint: "用于按您的当地时间显示截止时间。",
   payoutsIntro: "要收到报酬，您还需要一个收款账户。设置将在我们支付服务商的安全页面上完成。",
   payoutsLater: "这不是您这边的问题：收款功能稍后会为所有工作人员统一开放。",
+  bankIntro:
+    "TaskMatch 收取客户的付款并保管至任务被验收。之后我们通过银行转账把您的报酬支付到下方填写的账户。您现在就可以接受任务，稍后再填写账户。",
+  bankWaiting:
+    "有一笔款项正在等待支付给您。请填写收款账户：保存后我们立即转账。",
+  bankHolder:
+    "账户持有人",
+  bankIban:
+    "IBAN",
+  bankBic:
+    "BIC（选填）",
+  bankSave:
+    "保存我的银行信息",
+  bankSaved:
+    "您的银行信息已保存。",
+  bankCurrent:
+    "已登记的账户：",
+  bankReplace:
+    "如需更换，请在下方填写新账户。",
+  bankRemove:
+    "删除这些信息",
+  bankRemoved:
+    "您的银行信息已删除。",
+  overruleNote:
+    "客户已最后一次拒绝此交付，任务已关闭。客户的付款仍由 TaskMatch 保管。如果交付符合要求，您可以裁定支持工作人员。",
+  overrule:
+    "裁定支持工作人员",
+  overruleConfirm:
+    "确认：接受此交付",
+  overruled:
+    "交付已被接受。任务的所有子任务都获批准后，请代客户验收以开启付款。",
+  acceptForClient:
+    "代客户验收任务",
+  bankInvalid_iban:
+    "此 IBAN 无效。请对照您的银行账户信息核对。",
+  bankInvalid_holder_name:
+    "请填写账户持有人姓名。",
+  bankInvalid_bic:
+    "此 BIC 无效。如果不清楚，请留空。",
+  bankPrivacy:
+    "您的 IBAN 以加密方式保存，仅用于向您付款。",
+  stripeOption:
+    "更希望自动收款？您也可以在我们的支付服务商处开设收款账户。",
+  transferPreparing:
+    "客户已验收：您的转账正在准备中。",
+  paidByTransfer:
+    "已通过银行转账支付",
+  transferReference:
+    "参考号",
+  disputeNote:
+    "对这项任务有分歧？TaskMatch 团队会介入并作出决定。在此之前，款项由 TaskMatch 保管。",
+  disputeLink:
+    "联系我们",
   payoutsReady: "您的收款账户已就绪：您可以接受任务并收到报酬。",
   payoutsChecking: "您的信息已提交。我们的支付服务商正在审核，需要几分钟到几天不等。您无需再做任何操作，下次访问时状态会是最新的。",
   payoutsIncomplete: "仍有信息未填写。请点击“设置收款”继续填写，已输入的内容会保留。",

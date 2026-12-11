@@ -39,7 +39,7 @@ from .review import ReviewDecision, ReviewerType, ValidationReview
 from .payment import PaymentRecord, PaymentStatus
 
 # Stripe billing
-from .billing import JobFunding, StripeConnectAccount, StripeEvent, BillingOperation
+from .billing import JobFunding, PayoutDetails, StripeConnectAccount, StripeEvent, BillingOperation
 
 # Quote / pricing
 from .quote import ExecutionRoute, Quote, QuoteStatus, TaskQuote

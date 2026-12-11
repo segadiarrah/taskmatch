@@ -34,7 +34,10 @@ async def schema():
 @router.get('/taxonomy')
 async def taxonomy():
     from app.services import auto_review
-    return {**service.TAXONOMY, 'automatic_publication_review': auto_review.missions_active()}
+    from app.services import bank_payouts
+    return {**service.TAXONOMY, 'automatic_publication_review': auto_review.missions_active(),
+            # Lets the page tell someone who has no profile yet how they will be paid.
+            'bank_transfer_payouts': bank_payouts.enabled()}
 
 
 @router.post('', status_code=201, dependencies=[Depends(enabled)])
@@ -115,6 +118,13 @@ async def get_contract(task_id: uuid.UUID, identity=Depends(caller), db=Depends(
                              'platform_fee_waived': (quote.breakdown_json or {}).get('platform_fee_waived', 0),
                              'total': float(quote.total)}
     can_review = not delegation and not assignment and (requester or user.role=='admin')
+    # The operator's team settles disputes: it may accept in the client's place, and reverse a last refusal.
+    arbiter = not delegation and not assignment and not requester and user.role == 'admin'
+    can_overrule = False
+    if arbiter and task.status == 'cancelled' and job.status not in ('cancelled', 'completed'):
+        can_overrule = 'rejected' == await db.scalar(
+            select(Submission.status).where(Submission.task_id == task.id)
+            .order_by(Submission.created_at.desc(), Submission.id.desc()).limit(1))
     waiting = {}
     if task.human_policy_status == 'pending':
         from app.services import auto_review
@@ -133,7 +143,8 @@ async def get_contract(task_id: uuid.UUID, identity=Depends(caller), db=Depends(
         'can_review': can_review,
         'can_withdraw': can_withdraw,
         'can_fund': can_fund,
-        'can_accept': not delegation and job.client_user_id==user.id and job.status=='client_review',
+        'can_accept': not delegation and job.status=='client_review' and (requester or arbiter),
+        'can_overrule': can_overrule,
         'can_edit_plan': not delegation and job.client_user_id==user.id and job.status=='draft',
         'can_amend': not delegation and job.client_user_id==user.id and job.status!='draft'}}
 

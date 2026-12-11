@@ -6,6 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import lazyload
 
+from app.core.config import settings
 from app.core.database import get_db
 from app.core.deps import get_current_active_user, require_role
 from app.core.security import create_access_token
@@ -13,8 +14,9 @@ from app.middleware.audit import log_audit
 from app.models import Agent, User
 from app.models.billing import StripeConnectAccount
 from app.models.human import Principal, Delegation, WorkerProfile
-from app.schemas.human import PrincipalCreate, DelegationCreate, WorkerUpdate, WorkerVerification
-from app.services import auto_review
+from app.schemas.human import (PayoutDetailsUpdate, PrincipalCreate, DelegationCreate, WorkerUpdate,
+                               WorkerVerification)
+from app.services import auto_review, bank_payouts, stripe_connect
 from app.services.auto_review import REVIEW_URL
 from app.services.human_authorization import enabled, owned_principal
 from app.services.human_tasks import CATEGORIES
@@ -106,11 +108,38 @@ async def worker_view(db, p):
             'automatic_review': auto_review.active(),
             # Refreshing payouts only means something once an account exists.
             'payout_account': bool(account and account.account_id),
+            # How this worker can be paid: by the operator's transfer, by a hosted payout account.
+            'payout_methods': {'bank_transfer': bank_payouts.enabled(),
+                               'stripe': stripe_connect.connect_enabled() and settings.STRIPE_CONNECT_ONBOARDING},
+            'payout_details': bank_payouts.summary(await bank_payouts.get(db, p.user_id)),
+            # Accepted work waiting for the worker to say which account to pay.
+            'payout_waiting': (len(await bank_payouts.waiting(db, p.user_id))
+                               if not await bank_payouts.get(db, p.user_id) else 0),
             'data_consent':p.data_consent, 'payment_eligible':not reasons, 'eligibility_reasons':reasons}
 
 
 @router.get('/workers/me')
 async def get_worker(user=Depends(get_current_active_user), db=Depends(get_db, scope="function")):
+    return await worker_view(db, await db.get(WorkerProfile, user.id))
+
+
+@router.put('/workers/me/payout-details')
+async def save_payout_details(body: PayoutDetailsUpdate, user=Depends(get_current_active_user),
+                              db=Depends(get_db, scope="function")):
+    """The bank account the operator pays accepted work on. The number is never read back."""
+    try:
+        await bank_payouts.save(db, user, body.holder_name, body.iban, body.bic)
+    except bank_payouts.InvalidDetails as exc:
+        raise HTTPException(422, {'field': str(exc)}) from exc
+    await db.commit()
+    return await worker_view(db, await db.get(WorkerProfile, user.id))
+
+
+@router.delete('/workers/me/payout-details')
+async def delete_payout_details(user=Depends(get_current_active_user), db=Depends(get_db, scope="function")):
+    """A worker can take their bank account back at any time; work still due then waits."""
+    await bank_payouts.remove(db, user)
+    await db.commit()
     return await worker_view(db, await db.get(WorkerProfile, user.id))
 
 
@@ -161,6 +190,10 @@ async def save_worker(body: WorkerUpdate, user=Depends(get_current_active_user),
     elif p.verification_status == 'rejected':
         # Saving after a request for changes is the worker's answer: review it again.
         p.verification_status = 'pending'
+    # A skill the worker no longer offers is no longer verified: offering it again means a new check.
+    kept = [s for s in (p.attested_skills or []) if s in body.skills]
+    if kept != list(p.attested_skills or []):
+        p.attested_skills = kept
     p.profile = body.model_dump(exclude={'data_consent'})
     p.data_consent = body.data_consent
     await db.flush()

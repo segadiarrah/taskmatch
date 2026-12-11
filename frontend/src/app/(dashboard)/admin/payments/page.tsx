@@ -52,6 +52,20 @@ interface Payment {
   created_at: string;
   released_at: string | null;
   completed_at: string | null;
+  /** Whether the worker has said which bank account to pay. */
+  payee_bank_details?: boolean;
+}
+
+/** What the operator needs to make one bank transfer. */
+interface BankTransfer {
+  payment_id: string;
+  amount: number;
+  currency: string;
+  holder_name: string;
+  iban: string;
+  bic: string | null;
+  label: string;
+  mission: string;
 }
 
 type PaymentResponse = Omit<Payment, "gross_amount" | "platform_fee" | "net_amount"> & {
@@ -74,6 +88,7 @@ function isManualSettlement(payment: Payment): boolean {
 }
 
 function providerLabel(payment: Payment): string {
+  if (payment.provider === "bank_transfer") return adminSource("Bank transfer");
   if (isManualSettlement(payment)) return payment.provider === "manual" ? "Manual" : adminSource("Manual (historical)");
   return payment.provider;
 }
@@ -104,6 +119,8 @@ export default function PaymentsPage() {
   const [loadError, setLoadError] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [transfer, setTransfer] = useState<{ payment: Payment; details: BankTransfer } | null>(null);
+  const [reference, setReference] = useState("");
 
   useEffect(() => {
     fetchPayments(0);
@@ -147,6 +164,28 @@ export default function PaymentsPage() {
     finally { setActionLoading(null); }
   }
 
+  /** Shows the account to credit; the server records that it was read. */
+  async function openTransfer(payment: Payment) {
+    setActionError(null); setActionLoading(payment.id); setTransfer(null); setReference("");
+    try { setTransfer({ payment, details: await apiGet<BankTransfer>(`/v1/payments/${payment.id}/bank-transfer`) }); }
+    catch (error) { setActionError(adminError(error, adminSource("The bank details could not be loaded. Please try again."))); }
+    finally { setActionLoading(null); }
+  }
+
+  /** Records the transfer the operator has just made from the company bank account. */
+  async function recordTransfer() {
+    if (!transfer) return;
+    const { payment, details } = transfer;
+    if (!window.confirm(a("Confirm that you have sent {amount} to {name} by bank transfer. This records the payment and notifies the worker; it does not move money.", { amount: formatCurrency(details.amount, details.currency), name: details.holder_name }))) return;
+    setActionError(null); setActionLoading(payment.id);
+    try {
+      await apiPost(`/v1/payments/${payment.id}/bank-transfer/paid`, { reference: reference.trim() });
+      setTransfer(null); setReference("");
+      await fetchPayments(page);
+    } catch (error) { setActionError(adminError(error, adminSource("The request failed. No change was saved. Please try again."))); }
+    finally { setActionLoading(null); }
+  }
+
   async function handleComplete(paymentId: string) {
     if (!window.confirm(a("Confirm that this payment has already been settled externally. This action records the payment; it does not transfer money."))) return;
     setActionError(null);
@@ -178,6 +217,40 @@ export default function PaymentsPage() {
       </div>
 
       <BillingAdminPanel />
+
+      {transfer && (
+        <Card data-testid="bank-transfer-panel">
+          <CardContent className="space-y-4 pt-6">
+            <div>
+              <h2 className="font-display text-xl font-medium text-ink-50">{a("Bank transfer to make")}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{a("The client accepted this work and the money is held on the platform account. Make this transfer from the company bank account, then record its reference here. The worker is told at that moment.")}</p>
+            </div>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              <div><dt className="text-xs text-ink-500">{a("Mission")}</dt><dd className="text-foreground">{transfer.details.mission}</dd></div>
+              <div><dt className="text-xs text-ink-500">{a("Amount to send")}</dt><dd className="font-mono font-semibold text-success">{formatCurrency(transfer.details.amount, transfer.details.currency)}</dd></div>
+              <div><dt className="text-xs text-ink-500">{a("Account holder")}</dt><dd className="text-foreground">{transfer.details.holder_name}</dd></div>
+              <div><dt className="text-xs text-ink-500">IBAN</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
+              <div><dt className="text-xs text-ink-500">BIC</dt><dd className="select-all font-mono text-foreground">{transfer.details.bic || "—"}</dd></div>
+              <div><dt className="text-xs text-ink-500">{a("Suggested transfer label")}</dt><dd className="select-all font-mono text-foreground">{transfer.details.label}</dd></div>
+            </dl>
+            <div className="flex flex-wrap items-end gap-3">
+              <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm">
+                <span className="text-xs text-ink-500">{a("Transfer reference")}</span>
+                <input
+                  value={reference}
+                  onChange={(event) => setReference(event.target.value)}
+                  maxLength={140}
+                  className="h-10 rounded-md border border-ink-700 bg-ink-900 px-3 font-mono text-sm text-foreground"
+                />
+              </label>
+              <Button className="bg-success text-ink-950 hover:brightness-110" disabled={actionLoading === transfer.payment.id || reference.trim().length < 3} onClick={recordTransfer}>
+                <CheckCircle2 className="mr-1 h-4 w-4" />{a("Record the transfer")}
+              </Button>
+              <Button variant="outline" onClick={() => setTransfer(null)}>{a("Close")}</Button>
+            </div>
+          </CardContent>
+        </Card>
+      )}
 
       {!loading && !loadError && <>
       <p className="text-xs text-muted-foreground">{a("Totals below cover the payments on page {page} in the selected currency.", { page: formatNumber(page + 1) })}</p>
@@ -321,6 +394,7 @@ export default function PaymentsPage() {
                         <p className="text-ink-300">{payment.developer_name || a("Unassigned")}</p>
                         <p className="text-xs text-ink-500">{a(providerLabel(payment))}</p>
                         {payment.transfer_id && <p className="font-mono text-xs text-muted-foreground">{payment.transfer_id}</p>}
+                        {payment.provider === "bank_transfer" && payment.provider_ref && <p className="font-mono text-xs text-muted-foreground">{payment.provider_ref}</p>}
                         {payment.payout_error && <p className="max-w-xs text-xs text-danger">{a(payment.payout_error)}</p>}
                       </div>
                     </TableCell>
@@ -335,12 +409,19 @@ export default function PaymentsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant={statusBadgeVariant[payment.status] || "secondary"}>
-                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : formatStatus(payment.status)}
+                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : payment.provider === "bank_transfer" && payment.status === "paid" ? a("Paid by bank transfer") : formatStatus(payment.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         {!isManualSettlement(payment) && payment.provider === "stripe_connect" && ["releasable", "failed", "blocked"].includes(payment.status) && <Button size="sm" variant="outline" disabled={actionLoading === payment.id} onClick={() => void handleTransfer(payment)}>{a("Retry Stripe transfer")}</Button>}
+                        {payment.provider === "bank_transfer" && payment.status === "releasable" && (payment.payee_bank_details ? (
+                          <Button size="sm" className="bg-success text-ink-950 hover:brightness-110" disabled={actionLoading === payment.id} onClick={() => openTransfer(payment)}>
+                            <Send className="mr-1 h-3 w-3" />{actionLoading === payment.id ? "..." : a("Pay by transfer")}
+                          </Button>
+                        ) : (
+                          <span className="max-w-[14rem] text-right text-xs text-ink-400">{a("Waiting for the worker’s bank details")}</span>
+                        ))}
                         {isManualSettlement(payment) && ["pending", "authorized"].includes(payment.status) && (
                           <Button
                             size="sm"

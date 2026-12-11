@@ -47,6 +47,7 @@ export interface Mission {
     can_review: boolean;
     can_fund: boolean;
     can_accept: boolean;
+    can_overrule?: boolean;
     can_edit_plan?: boolean;
     can_amend?: boolean;
     can_withdraw?: boolean;
@@ -73,6 +74,12 @@ export interface Worker {
   automatic_review?: boolean;
   /** Whether a payout account exists, so its status can be refreshed. */
   payout_account?: boolean;
+  /** How this worker can be paid. Absent on servers that only know the hosted payout account. */
+  payout_methods?: { bank_transfer: boolean; stripe: boolean };
+  /** The bank account on file, masked. The full number is never sent back. */
+  payout_details?: { holder_name: string; iban_masked: string; bic: string | null } | null;
+  /** Accepted missions whose payment waits for the worker to say which account to pay. */
+  payout_waiting?: number;
   eligibility_reasons: string[];
 }
 /** The outcome of one action, shown next to the control that started it. */

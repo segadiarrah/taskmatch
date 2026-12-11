@@ -1,0 +1,426 @@
+"""Accepted work paid by the operator's own bank transfer.
+
+The client's payment is collected and kept on the platform account. A worker with a ready
+hosted payout account receives an automatic transfer; any other worker is paid by the
+operator on the bank account they declare. That account is asked for when money is due, not
+before: a worker can take a mission without it. A payment takes one route only, chosen once
+the client has accepted the work, so the same work can never be paid twice.
+"""
+from __future__ import annotations
+
+import re
+from html import escape
+
+from fastapi import HTTPException
+from sqlalchemy import select
+from sqlalchemy.orm import lazyload
+
+from app.core.config import settings
+from app.middleware.audit import log_audit
+from app.models import Job, Task, User
+from app.models.billing import BillingOperation, PayoutDetails, StripeConnectAccount
+from app.models.human import WorkerProfile
+from app.models.mail import MailOutbox
+from app.models.payment import PaymentRecord
+from app.services import vault_service
+from app.services.account_email import account_mail_allowed
+from app.services.operator_alerts import queue_operator_alert
+
+PROVIDER = "bank_transfer"
+PAYMENTS_URL = "https://taskmatch.ai/admin/payments"
+WAITING = ("releasable", "blocked", "failed")
+
+# Fixed lengths of the countries a euro transfer reaches; other countries pass on checksum alone.
+IBAN_LENGTHS = {
+    "AD": 24, "AT": 20, "BE": 16, "BG": 22, "CH": 21, "CY": 28, "CZ": 24, "DE": 22, "DK": 18,
+    "EE": 20, "ES": 24, "FI": 18, "FR": 27, "GB": 22, "GI": 23, "GR": 27, "HR": 21, "HU": 28,
+    "IE": 22, "IS": 26, "IT": 27, "LI": 21, "LT": 20, "LU": 20, "LV": 21, "MC": 27, "MT": 31,
+    "NL": 18, "NO": 15, "PL": 28, "PT": 25, "RO": 24, "SE": 24, "SI": 19, "SK": 24, "SM": 27,
+    "VA": 22,
+}
+
+
+class InvalidDetails(ValueError):
+    """The worker typed something a bank would refuse; the code names the field."""
+
+
+def enabled() -> bool:
+    return bool(settings.BANK_PAYOUTS_ENABLED)
+
+
+def clean_iban(value: str) -> str:
+    iban = re.sub(r"[\s.\-]", "", value or "").upper()
+    if not re.fullmatch(r"[A-Z]{2}\d{2}[A-Z0-9]{11,30}", iban):
+        raise InvalidDetails("iban")
+    expected = IBAN_LENGTHS.get(iban[:2])
+    if expected and len(iban) != expected:
+        raise InvalidDetails("iban")
+    # ISO 13616: move the country and check digits to the end, read letters as 10..35.
+    if int("".join(str(int(ch, 36)) for ch in iban[4:] + iban[:4])) % 97 != 1:
+        raise InvalidDetails("iban")
+    return iban
+
+
+def clean_holder(value: str) -> str:
+    name = " ".join((value or "").split())
+    if not 2 <= len(name) <= 140 or re.search(r"[\x00-\x1f<>]", name):
+        raise InvalidDetails("holder_name")
+    return name
+
+
+def clean_bic(value: str | None) -> str | None:
+    bic = re.sub(r"\s", "", value or "").upper()
+    if not bic:
+        return None
+    if not re.fullmatch(r"[A-Z]{6}[A-Z0-9]{2}(?:[A-Z0-9]{3})?", bic):
+        raise InvalidDetails("bic")
+    return bic
+
+
+def masked(row: PayoutDetails) -> str:
+    return f"{row.iban_country}•• •••• {row.iban_last4}"
+
+
+def summary(row: PayoutDetails | None) -> dict | None:
+    """What the worker and the worker list may read back: never the full number."""
+    if not row:
+        return None
+    return {"holder_name": row.holder_name, "iban_masked": masked(row), "bic": row.bic,
+            "updated_at": row.updated_at}
+
+
+async def get(db, user_id) -> PayoutDetails | None:
+    return await db.get(PayoutDetails, user_id) if user_id else None
+
+
+async def waiting(db, user_id) -> list[PaymentRecord]:
+    """Accepted work of this worker that the operator has still to pay."""
+    return list((await db.execute(
+        select(PaymentRecord).options(lazyload("*"))
+        .where(PaymentRecord.developer_user_id == user_id, PaymentRecord.provider == PROVIDER,
+               PaymentRecord.payment_status == "releasable")
+        .order_by(PaymentRecord.created_at))).scalars())
+
+
+async def stripe_ready(db, user_id) -> bool:
+    account = await db.get(StripeConnectAccount, user_id) if user_id else None
+    return bool(account and account.account_id and account.payouts_enabled
+                and account.transfers_enabled
+                and account.livemode == (settings.STRIPE_MODE == "live"))
+
+
+def _money(payment: PaymentRecord) -> str:
+    return f"{payment.net_amount:.2f} {payment.currency.upper()}"
+
+
+async def _language(db, user) -> str:
+    from app.services.auto_review import _language as chosen
+
+    profile = await db.get(WorkerProfile, user.id)
+    return chosen(user, (profile.profile if profile else None) or {})
+
+
+async def _mail(db, user, event: str, **values) -> None:
+    if user and account_mail_allowed(user):
+        db.add(MailOutbox(kind="worker_payout", payload={
+            "email": user.email, "language": await _language(db, user), "event": event, **values}))
+
+
+async def save(db, user, holder_name: str, iban: str, bic: str | None) -> PayoutDetails:
+    """Store the account the worker wants to be paid on. Raises ``InvalidDetails``."""
+    if not enabled():
+        raise HTTPException(409, "Bank transfer payouts are not offered")
+    if not await db.get(WorkerProfile, user.id):
+        raise HTTPException(409, "Save your worker profile first")
+    holder, number, code = clean_holder(holder_name), clean_iban(iban), clean_bic(bic)
+    if not vault_service.vault_available():
+        raise HTTPException(503, "Bank details cannot be stored safely right now")
+    row = await db.scalar(
+        select(PayoutDetails).where(PayoutDetails.user_id == user.id).with_for_update())
+    replaced = row is not None
+    if not row:
+        row = PayoutDetails(user_id=user.id)
+        db.add(row)
+    row.holder_name, row.bic = holder, code
+    row.iban_encrypted = vault_service.encrypt(number)
+    row.iban_country, row.iban_last4 = number[:2], number[-4:]
+    await db.flush()
+    await db.refresh(row)
+    await log_audit(db, actor_type="user", actor_id=str(user.id),
+                    action="worker.payout_details_saved", entity_type="payout_details",
+                    entity_id=str(user.id),
+                    payload={"country": row.iban_country, "last4": row.iban_last4,
+                             "replaced": replaced})
+    # The owner of the account hears about every change, wanted or not.
+    await _mail(db, user, "details", last4=row.iban_last4)
+    await route_waiting(db, user.id)
+    # Work accepted before the account was known can be paid now.
+    for payment in await waiting(db, user.id):
+        await _announce(db, payment)
+    return row
+
+
+async def remove(db, user) -> bool:
+    """The worker takes their bank account back. Work still due waits for a new one."""
+    row = await db.scalar(
+        select(PayoutDetails).where(PayoutDetails.user_id == user.id).with_for_update())
+    if not row:
+        return False
+    await log_audit(db, actor_type="user", actor_id=str(user.id),
+                    action="worker.payout_details_removed", entity_type="payout_details",
+                    entity_id=str(user.id),
+                    payload={"country": row.iban_country, "last4": row.iban_last4})
+    await db.delete(row)
+    await db.flush()
+    return True
+
+
+async def _announce(db, payment: PaymentRecord) -> None:
+    await queue_operator_alert(db, f"bank-transfer-due:{payment.id}",
+                               "Un versement par virement est à faire", [
+        f"Un client a accepté une mission : {_money(payment)} sont à verser au prestataire par virement.",
+        "La somme a été encaissée sur le compte de la plateforme et le prestataire a indiqué ses "
+        "coordonnées bancaires.",
+        f"À faire : ouvrir {PAYMENTS_URL}, afficher les coordonnées du versement, faire le virement, "
+        "puis enregistrer sa référence. Le prestataire est prévenu à ce moment-là.",
+    ])
+
+
+async def route(db, payment: PaymentRecord) -> bool:
+    """Hand an accepted, unpaid allocation to the operator's bank transfer. True when handed."""
+    if (not enabled() or payment.provider != "stripe_connect" or payment.transfer_id
+            or not payment.funding_id or not payment.developer_user_id
+            or payment.payment_status not in WAITING):
+        return False
+    if (await stripe_ready(db, payment.developer_user_id)
+            or not await db.get(WorkerProfile, payment.developer_user_id)):
+        return False
+    operation = await db.scalar(
+        select(BillingOperation).where(BillingOperation.key == f"transfer:{payment.id}")
+        .with_for_update())
+    if operation:
+        if operation.external_started_at or operation.status == "processing":
+            # A transfer may already exist at the provider: reconciliation decides, not us.
+            return False
+        await db.delete(operation)
+    payment.provider = PROVIDER
+    payment.payment_status = "releasable"
+    payment.payout_error = None
+    await db.flush()
+    await log_audit(db, actor_type="system", actor_id="bank-payouts",
+                    action="payment.bank_transfer_due", entity_type="payment",
+                    entity_id=str(payment.id),
+                    payload={"amount": _money(payment)})
+    if await get(db, payment.developer_user_id):
+        await _announce(db, payment)
+    else:
+        # The money is ready before the account is known: ask the worker for it, once.
+        user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
+        task = (await db.get(Task, payment.task_id, options=[lazyload("*")])
+                if payment.task_id else None)
+        await _mail(db, user, "waiting", amount=_money(payment),
+                    mission=((task.title if task else "") or "")[:120])
+    return True
+
+
+async def back_to_account(db, user_id) -> int:
+    """The worker opened a payout account instead of giving bank details: pay through it.
+
+    Only work the operator cannot have paid yet moves back, that is while no bank account is
+    on file to pay it on.
+    """
+    if not await stripe_ready(db, user_id) or await get(db, user_id):
+        return 0
+    rows = await waiting(db, user_id)
+    for payment in rows:
+        payment.provider = "stripe_connect"
+        await log_audit(db, actor_type="system", actor_id="bank-payouts",
+                        action="payment.bank_transfer_withdrawn", entity_type="payment",
+                        entity_id=str(payment.id), payload={"amount": _money(payment)})
+    await db.flush()
+    return len(rows)
+
+
+async def route_waiting(db, user_id) -> int:
+    """Payments that waited for a payout account once the worker gives bank details."""
+    rows = list((await db.execute(
+        select(PaymentRecord).options(lazyload("*"))
+        .join(Job, Job.id == PaymentRecord.job_id)
+        .where(PaymentRecord.developer_user_id == user_id,
+               PaymentRecord.provider == "stripe_connect",
+               PaymentRecord.payment_status.in_(WAITING), Job.status == "completed")
+        .with_for_update(of=PaymentRecord))).scalars())
+    return sum([await route(db, payment) for payment in rows])
+
+
+async def _due(db, payment_id):
+    """The locked payment, its job and its funding, or the reason it cannot be paid."""
+    from app.services import billing_service as billing
+
+    found = await db.scalar(
+        select(PaymentRecord).options(lazyload("*")).where(PaymentRecord.id == payment_id))
+    if not found:
+        raise HTTPException(404, "Payment not found")
+    job = await billing.locked_job(db, found.job_id)
+    payment = await db.scalar(
+        select(PaymentRecord).options(lazyload("*")).where(PaymentRecord.id == payment_id)
+        .with_for_update().execution_options(populate_existing=True))
+    if payment.provider != PROVIDER:
+        raise HTTPException(409, "This payment is not settled by bank transfer")
+    return payment, job
+
+
+async def operator_view(db, payment_id, admin) -> dict:
+    """Everything the operator needs to make the transfer; each reading is recorded."""
+    payment, job = await _due(db, payment_id)
+    row = await get(db, payment.developer_user_id)
+    if not row:
+        raise HTTPException(409, "The worker has no bank details on file")
+    try:
+        iban = vault_service.decrypt(row.iban_encrypted)
+    except Exception as exc:  # a rotated key: the worker has to type the account again
+        raise HTTPException(409, "The stored bank details can no longer be read") from exc
+    task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
+    await log_audit(db, actor_type="user", actor_id=str(admin.id),
+                    action="payment.bank_details_viewed", entity_type="payment",
+                    entity_id=str(payment.id), payload={"last4": row.iban_last4})
+    return {"payment_id": str(payment.id), "status": payment.payment_status,
+            "amount": float(payment.net_amount), "currency": payment.currency,
+            "holder_name": row.holder_name, "iban": iban, "bic": row.bic,
+            "details_updated_at": row.updated_at,
+            "label": f"TaskMatch {str(payment.id)[:8]}",
+            "mission": (task.title if task else job.title) or "",
+            "reference": payment.provider_ref}
+
+
+async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
+    """Record the transfer the operator has just made. Moves no money by itself."""
+    from app.services import billing_service as billing
+
+    reference = " ".join((reference or "").split())
+    if not 3 <= len(reference) <= 140:
+        raise HTTPException(422, "A transfer reference of 3 to 140 characters is required")
+    payment, job = await _due(db, payment_id)
+    if payment.payment_status == "paid" and payment.provider_ref == reference:
+        return payment
+    # Refunded or disputed client money is never paid out; this raises 402 in those cases.
+    funding = await billing.require_execution_funding(db, job)
+    if (payment.payment_status != "releasable" or payment.transfer_id or job.status != "completed"
+            or not funding or funding.id != payment.funding_id):
+        raise HTTPException(409, "This payment is not due: the client must have accepted the work "
+                                 "and the payment must not be settled already")
+    user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
+    row = await get(db, payment.developer_user_id)
+    if not user or not user.is_active or not row:
+        raise HTTPException(409, "The worker's account or bank details are missing")
+    payment.payment_status = "paid"
+    payment.provider_ref = reference
+    payment.payout_error = None
+    await db.flush()
+    await log_audit(db, actor_type="user", actor_id=str(admin.id),
+                    action="payment.bank_transfer_paid", entity_type="payment",
+                    entity_id=str(payment.id),
+                    payload={"amount": _money(payment), "reference": reference,
+                             "country": row.iban_country, "last4": row.iban_last4})
+    task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
+    await _mail(db, user, "sent", amount=_money(payment), reference=reference,
+                last4=row.iban_last4, mission=((task.title if task else job.title) or "")[:120])
+    return payment
+
+
+async def announce_dispute(db, *, job_id, task_id=None, final: bool) -> None:
+    """A client refuses or contests delivered work: the operator's team decides, nobody else."""
+    site = settings.BILLING_SITE_URL.rstrip("/")
+    # The mission screen carries the team's two decisions; a whole job is read from its own page.
+    page = (f"{site}/human-tasks?view=review&mission={task_id}" if task_id
+            else f"{site}/client/jobs/{job_id}")
+    await queue_operator_alert(db, f"delivery-contested:{task_id or job_id}",
+                               "Litige : un client conteste une livraison", [
+        ("Un client a refusé définitivement le travail remis sur une mission payée."
+         if final else "Un client conteste le travail remis sur une mission payée."),
+        "Son paiement reste sur le compte de la plateforme : rien n’est versé au prestataire ni rendu "
+        "au client tant que votre équipe n’a pas tranché.",
+        f"À faire : lire la mission, le résultat et le motif ({page}), entendre les deux parties si "
+        "besoin, puis décider : donner raison au prestataire en acceptant la livraison à la place du "
+        f"client, ce qui ouvre le versement, ou rembourser le client depuis {PAYMENTS_URL}.",
+    ])
+
+
+MAIL = {
+    "en": {"waiting": ("Your TaskMatch payment is ready",
+                       "The client has accepted the mission “{mission}”: {amount} are waiting for you. Tell us "
+                       "which bank account to pay: open your space, section “Verification and payments”. We send "
+                       "the transfer as soon as it is filled in."),
+           "details": ("Your TaskMatch payout account was saved",
+                       "The bank account ending in {last4} will now receive your TaskMatch payments. "
+                       "If you did not make this change, reply to this message right away."),
+           "sent": ("Your TaskMatch payment is on its way",
+                    "We have just sent you {amount} by bank transfer for the mission “{mission}”, to the "
+                    "account ending in {last4}. Transfer reference: {reference}. A transfer usually "
+                    "arrives within one to two business days.")},
+    "fr": {"waiting": ("Votre paiement TaskMatch est prêt",
+                       "Le client a accepté la mission « {mission} » : {amount} vous attendent. Indiquez-nous le "
+                       "compte bancaire à créditer : ouvrez votre espace, rubrique « Vérification et paiements ». "
+                       "Le virement part dès qu’elles sont renseignées."),
+           "details": ("Vos coordonnées de versement TaskMatch sont enregistrées",
+                       "Le compte bancaire se terminant par {last4} recevra désormais vos paiements TaskMatch. "
+                       "Si vous n’êtes pas à l’origine de ce changement, répondez à ce message sans attendre."),
+           "sent": ("Votre paiement TaskMatch est parti",
+                    "Nous venons de vous verser {amount} par virement pour la mission « {mission} », sur le "
+                    "compte se terminant par {last4}. Référence du virement : {reference}. Un virement "
+                    "arrive en général sous un à deux jours ouvrés.")},
+    "es": {"waiting": ("Tu pago de TaskMatch está listo",
+                       "El cliente ha aceptado la misión «{mission}»: te esperan {amount}. Indícanos la cuenta "
+                       "bancaria donde abonarlos: abre tu espacio, apartado «Verificación y pagos». Enviamos la "
+                       "transferencia en cuanto estén completos."),
+           "details": ("Tu cuenta de cobro de TaskMatch se ha guardado",
+                       "La cuenta bancaria terminada en {last4} recibirá a partir de ahora tus pagos de "
+                       "TaskMatch. Si no has hecho tú este cambio, responde a este mensaje de inmediato."),
+           "sent": ("Tu pago de TaskMatch está en camino",
+                    "Acabamos de enviarte {amount} por transferencia bancaria por la misión «{mission}», a la "
+                    "cuenta terminada en {last4}. Referencia de la transferencia: {reference}. Una "
+                    "transferencia suele llegar en uno o dos días hábiles.")},
+    "pt": {"waiting": ("O seu pagamento TaskMatch está pronto",
+                       "O cliente aceitou a missão «{mission}»: {amount} estão à sua espera. Indique-nos a conta "
+                       "bancária a creditar: abra o seu espaço, secção «Verificação e pagamentos». Enviamos a "
+                       "transferência assim que estiverem preenchidos."),
+           "details": ("A sua conta de pagamento TaskMatch foi guardada",
+                       "A conta bancária terminada em {last4} passa a receber os seus pagamentos TaskMatch. "
+                       "Se não fez esta alteração, responda a esta mensagem de imediato."),
+           "sent": ("O seu pagamento TaskMatch está a caminho",
+                    "Acabámos de lhe enviar {amount} por transferência bancária pela missão «{mission}», para "
+                    "a conta terminada em {last4}. Referência da transferência: {reference}. Uma "
+                    "transferência chega normalmente em um a dois dias úteis.")},
+    "zh": {"waiting": ("您的 TaskMatch 款项已就绪",
+                       "客户已验收任务“{mission}”：{amount} 正等待支付给您。请告诉我们收款银行账户："
+                       "打开您的空间，进入“验证与收款”部分。信息填写后我们立即转账。"),
+           "details": ("您的 TaskMatch 收款账户已保存",
+                       "尾号为 {last4} 的银行账户今后将用于接收您的 TaskMatch 款项。"
+                       "如果这不是您本人的操作，请立即回复此邮件。"),
+           "sent": ("您的 TaskMatch 款项已汇出",
+                    "我们刚刚通过银行转账向您尾号为 {last4} 的账户支付了 {amount}，对应任务“{mission}”。"
+                    "转账参考号：{reference}。转账通常在一到两个工作日内到账。")},
+}
+
+
+def render_mail(message, data: dict) -> None:
+    from app.services.account_email import MAIL_TEXT
+
+    lang = data["language"] if data.get("language") in MAIL else "en"
+    event = data.get("event") if data.get("event") in ("sent", "waiting") else "details"
+    title, template = MAIL[lang][event]
+    body = template.format(last4=data.get("last4", ""), amount=data.get("amount", ""),
+                           mission=data.get("mission", ""), reference=data.get("reference", ""))
+    copy_hint = MAIL_TEXT[lang][4]
+    address = settings.BILLING_SITE_URL.rstrip("/") + f"/human-tasks?view=work&lang={lang}"
+    issuer = "TaskMatch · Tauraco SARL · SIREN 879 829 646"
+    message["To"] = data["email"]
+    message["Subject"] = "TaskMatch | " + title
+    message.set_content(f"{issuer}\n\n{title}\n{body}\n\n{copy_hint}\n{address}\n")
+    url = escape(address, quote=True)
+    message.add_alternative(
+        f'<!doctype html><html lang="{lang}"><body>'
+        f"<p>{issuer}</p><h1>{escape(title)}</h1><p>{escape(body)}</p>"
+        f'<p><a href="{url}">TaskMatch</a></p><p>{escape(copy_hint)}</p>'
+        f'<p style="overflow-wrap:anywhere;word-break:break-all">{url}</p>'
+        "</body></html>", subtype="html")

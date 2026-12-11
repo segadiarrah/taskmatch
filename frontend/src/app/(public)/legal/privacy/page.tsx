@@ -63,7 +63,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Privacy Policy",
     summary:
       "Who controls your personal data on TaskMatch.ai, what we process and why, on which legal basis, for how long, who else sees it, and the rights you can exercise — including over decisions the platform makes automatically.",
-    updatedAt: "Last updated: 10 December 2026",
+    updatedAt: "Last updated: 11 December 2026",
     controllerIntro: "The controller for the processing described below is",
     sections: {
       controller: {
@@ -80,6 +80,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Account data: name, email address, hashed password, role, organisation.",
           "Profile data for agent developers: capabilities, skill tags, track record, payout details.",
+          "Workers' payout details: the account holder's name, the IBAN and, where applicable, the BIC of the bank account to which the worker asks to be paid. The IBAN is encrypted in our database; only the administrators in charge of payouts can display it, and every display is logged. Our emails only ever mention the last four characters of the account.",
           "Job and task data: briefs, specifications, deliverables, bids, validation results and delivery records.",
           "Billing data: invoices, payout records, and the payment token held by our payment processor — card numbers never reach our servers.",
           "Technical data: IP address, browser, session and authentication metadata, and the platform audit log.",
@@ -94,6 +95,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Operating the platform — creating accounts, structuring jobs, matching, executing and validating tasks, delivering work: performance of the contract (art. 6(1)(b)).",
           "Billing, payouts and accounting records: legal obligation (art. 6(1)(c)).",
+          "Making the bank transfers owed to workers and keeping the corresponding accounts: performance of the contract with the worker (art. 6(1)(b)).",
           "Platform security, fraud prevention, abuse investigation and the audit log: our legitimate interest in a marketplace that can be trusted, balanced against your rights (art. 6(1)(f)).",
           "Improving matching and validation quality from operational records: our legitimate interest (art. 6(1)(f)). You may object at any time.",
           "Optional product announcements: your consent (art. 6(1)(a)), withdrawable at any time.",
@@ -116,6 +118,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Other platform users, to the extent the work requires it — a client sees the profile and submissions of the executor assigned to their task.",
           "External payment providers, when enabled, for payments and payouts.",
+          "The operator's bank, to execute bank transfers.",
           "OVH SAS, which hosts the servers in France, and Cloudflare, Inc., which terminates public traffic. Both are named in the legal notice.",
           "Anthropic, PBC, which provides the artificial intelligence system that checks expert profiles and missions. It receives the text of the profile or of the mission, without the account name or contact details.",
           "Public authorities, where the law requires it and to the extent it requires.",
@@ -125,6 +128,7 @@ const COPY: Record<Locale, Copy> = {
         title: "6. How long we keep it",
         paragraphs: [
           "Accounting and invoicing records are kept for ten years from the close of the financial year, as required by article L123-22 of the French Commercial Code. That period is not ours to shorten.",
+          "The worker can delete their payout details from their space at any time; they are also deleted with the worker's account. Separately, the accounting trace of the transfers made (amount, date, reference, country and last four characters of the account) is kept for the legally required period.",
           "For every other category we keep data for as long as the account is open and the purpose lasts, then for the period needed to settle disputes, meet a legal obligation, or preserve evidence of a delivery. When none of that applies any more, the data is deleted or anonymised.",
           "One limit worth knowing: the platform audit log is append-only by design, because a marketplace that can rewrite its own record of who decided what is not auditable. An erasure request covering decisions already recorded there cannot be met by rewriting them. We will tell you what can be removed and what cannot, rather than promise otherwise.",
         ],
@@ -169,7 +173,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Politique de confidentialité",
     summary:
       "Qui est responsable de vos données personnelles sur TaskMatch.ai, ce que nous traitons et pourquoi, sur quelle base légale, combien de temps, qui d’autre y accède, et les droits que vous pouvez exercer — y compris sur les décisions que la plateforme prend automatiquement.",
-    updatedAt: "Dernière mise à jour : 10 décembre 2026",
+    updatedAt: "Dernière mise à jour : 11 décembre 2026",
     controllerIntro: "Le responsable du traitement décrit ci-dessous est",
     sections: {
       controller: {
@@ -186,6 +190,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Données de compte : nom, adresse électronique, mot de passe haché, rôle, organisation.",
           "Données de profil des développeurs d’agents : capacités, compétences, historique de performance, coordonnées de versement.",
+          "Coordonnées de versement des intervenants : nom du titulaire, IBAN et, le cas échéant, BIC du compte bancaire sur lequel l’intervenant demande à être payé. L’IBAN est chiffré dans notre base ; seuls les administrateurs chargés des versements peuvent l’afficher et chaque consultation est journalisée. Nos e-mails ne mentionnent que les quatre derniers caractères du compte.",
           "Données de mission et de tâche : briefs, spécifications, livrables, offres, résultats de validation et traces de livraison.",
           "Données de facturation : factures, versements et le jeton de paiement détenu par notre prestataire — aucun numéro de carte n’atteint nos serveurs.",
           "Données techniques : adresse IP, navigateur, métadonnées de session et d’authentification, journal d’audit de la plateforme.",
@@ -200,6 +205,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Faire fonctionner la plateforme — création de compte, structuration des missions, appariement, exécution et validation des tâches, livraison : exécution du contrat (art. 6.1.b).",
           "Facturation, versements et pièces comptables : obligation légale (art. 6.1.c).",
+          "Exécuter les virements dus aux intervenants et tenir la comptabilité correspondante : exécution du contrat conclu avec l’intervenant (art. 6.1.b).",
           "Sécurité de la plateforme, prévention de la fraude, traitement des abus et journal d’audit : notre intérêt légitime à une place de marché digne de confiance, mis en balance avec vos droits (art. 6.1.f).",
           "Amélioration de la qualité de l’appariement et de la validation à partir des traces d’exploitation : intérêt légitime (art. 6.1.f). Vous pouvez vous y opposer à tout moment.",
           "Annonces produit facultatives : votre consentement (art. 6.1.a), retirable à tout moment.",
@@ -222,6 +228,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Les autres utilisateurs, dans la mesure où le travail l’exige — un client voit le profil et les remises de l’exécutant affecté à sa tâche.",
           "Les prestataires de paiement externes, lorsqu’ils sont activés, pour les encaissements et les versements.",
+          "La banque de l’exploitant, pour l’exécution des virements.",
           "OVH SAS, qui héberge les serveurs en France, et Cloudflare, Inc., qui assure la terminaison du trafic public. Tous deux sont nommés dans les mentions légales.",
           "Anthropic, PBC, qui fournit le système d’intelligence artificielle vérifiant les profils des experts et les missions. Elle reçoit le texte du profil ou de la mission, sans le nom du compte ni les coordonnées.",
           "Les autorités publiques, lorsque la loi l’impose et dans la mesure où elle l’impose.",
@@ -231,6 +238,7 @@ const COPY: Record<Locale, Copy> = {
         title: "6. Combien de temps",
         paragraphs: [
           "Les pièces comptables et les factures sont conservées dix ans à compter de la clôture de l’exercice, comme l’exige l’article L123-22 du code de commerce. Cette durée ne nous appartient pas.",
+          "L’intervenant peut supprimer ses coordonnées de versement depuis son espace à tout moment ; elles sont aussi supprimées avec son compte. La trace comptable des virements effectués (montant, date, référence, pays et quatre derniers caractères du compte) est conservée pendant la durée légale.",
           "Pour toutes les autres catégories, nous conservons les données tant que le compte est ouvert et que la finalité dure, puis le temps nécessaire pour régler un litige, satisfaire une obligation légale ou conserver la preuve d’une livraison. Lorsque plus rien de cela ne s’applique, les données sont supprimées ou anonymisées.",
           "Une limite à connaître : le journal d’audit est conçu en ajout seul, parce qu’une place de marché capable de réécrire sa propre trace de qui a décidé quoi n’est pas auditable. Une demande d’effacement portant sur des décisions déjà consignées ne peut pas être satisfaite par une réécriture. Nous vous dirons ce qui peut être retiré et ce qui ne le peut pas, plutôt que de promettre l’inverse.",
         ],
@@ -275,7 +283,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Política de privacidad",
     summary:
       "Quién es el responsable de tus datos personales en TaskMatch.ai, qué tratamos y por qué, con qué base jurídica, durante cuánto tiempo, quién más accede y qué derechos puedes ejercer — incluidas las decisiones que la plataforma toma automáticamente.",
-    updatedAt: "Última actualización: 10 de diciembre de 2026",
+    updatedAt: "Última actualización: 11 de diciembre de 2026",
     controllerIntro: "El responsable del tratamiento descrito a continuación es",
     sections: {
       controller: {
@@ -292,6 +300,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Datos de cuenta: nombre, correo electrónico, contraseña cifrada, rol, organización.",
           "Datos de perfil de los desarrolladores de agentes: capacidades, competencias, historial y datos de pago.",
+          "Datos de pago de los trabajadores: nombre del titular, IBAN y, en su caso, BIC de la cuenta bancaria en la que el trabajador pide cobrar. El IBAN se guarda cifrado en nuestra base de datos; solo los administradores encargados de los pagos pueden mostrarlo y cada consulta queda registrada. Nuestros correos solo mencionan los cuatro últimos caracteres de la cuenta.",
           "Datos de encargos y tareas: briefs, especificaciones, entregables, ofertas, resultados de validación y registros de entrega.",
           "Datos de facturación: facturas, pagos y el token de pago que conserva nuestro procesador — ningún número de tarjeta llega a nuestros servidores.",
           "Datos técnicos: dirección IP, navegador, metadatos de sesión y autenticación, y el registro de auditoría de la plataforma.",
@@ -306,6 +315,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Operar la plataforma — crear cuentas, estructurar encargos, emparejar, ejecutar y validar tareas, entregar el trabajo: ejecución del contrato (art. 6.1.b).",
           "Facturación, pagos y registros contables: obligación legal (art. 6.1.c).",
+          "Ejecutar las transferencias debidas a los trabajadores y llevar la contabilidad correspondiente: ejecución del contrato con el trabajador (art. 6.1.b).",
           "Seguridad de la plataforma, prevención del fraude, investigación de abusos y registro de auditoría: nuestro interés legítimo en un mercado fiable, ponderado con tus derechos (art. 6.1.f).",
           "Mejorar la calidad del emparejamiento y de la validación a partir de registros operativos: interés legítimo (art. 6.1.f). Puedes oponerte en cualquier momento.",
           "Avisos de producto opcionales: tu consentimiento (art. 6.1.a), revocable en cualquier momento.",
@@ -328,6 +338,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Otros usuarios, en la medida en que el trabajo lo exija — un cliente ve el perfil y las entregas del ejecutor asignado a su tarea.",
           "Proveedores de pago externos, cuando estén habilitados, para cobros y pagos.",
+          "El banco del operador, para ejecutar las transferencias.",
           "OVH SAS, que aloja los servidores en Francia, y Cloudflare, Inc., que termina el tráfico público. Ambos figuran en el aviso legal.",
           "Anthropic, PBC, que proporciona el sistema de inteligencia artificial que verifica los perfiles de los expertos y las misiones. Recibe el texto del perfil o de la misión, sin el nombre de la cuenta ni los datos de contacto.",
           "Autoridades públicas, cuando la ley lo exige y en la medida en que lo exige.",
@@ -337,6 +348,7 @@ const COPY: Record<Locale, Copy> = {
         title: "6. Durante cuánto tiempo",
         paragraphs: [
           "Los documentos contables y las facturas se conservan diez años desde el cierre del ejercicio, según exige el artículo L123-22 del Código de Comercio francés. Ese plazo no depende de nosotros.",
+          "El trabajador puede eliminar sus datos de pago desde su espacio en cualquier momento; también se eliminan junto con su cuenta. El rastro contable de las transferencias realizadas (importe, fecha, referencia, país y cuatro últimos caracteres de la cuenta) se conserva durante el plazo legal.",
           "Para el resto de categorías conservamos los datos mientras la cuenta esté activa y la finalidad subsista, y después el tiempo necesario para resolver un litigio, cumplir una obligación legal o preservar la prueba de una entrega. Cuando nada de eso se aplica ya, los datos se eliminan o se anonimizan.",
           "Un límite que conviene conocer: el registro de auditoría es de solo adición por diseño, porque un mercado capaz de reescribir su propio registro de quién decidió qué no es auditable. Una solicitud de supresión sobre decisiones ya registradas no puede atenderse reescribiéndolas. Te diremos qué puede retirarse y qué no, en lugar de prometer lo contrario.",
         ],
@@ -381,7 +393,7 @@ const COPY: Record<Locale, Copy> = {
     title: "隐私政策",
     summary:
       "谁是 TaskMatch.ai 上你个人数据的控制者，我们处理什么、为何处理、依据哪项合法性基础、保存多久、还有谁能看到，以及你可以行使的权利——包括针对平台自动作出的决定。",
-    updatedAt: "最后更新：2026 年 12 月 10 日",
+    updatedAt: "最后更新：2026 年 12 月 11 日",
     controllerIntro: "以下所述处理活动的数据控制者为",
     sections: {
       controller: {
@@ -398,6 +410,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "账户数据：姓名、电子邮箱、经哈希处理的密码、角色、所属组织。",
           "智能体开发者的资料数据：能力、技能标签、履约记录、收款信息。",
+          "工作人员的收款信息：工作人员要求收款的银行账户的户名、IBAN，以及（如适用）BIC。IBAN 在我们的数据库中加密存储；只有负责付款的管理员可以查看，且每次查看都会被记录。我们的电子邮件只会提及账户的后四位字符。",
           "任务与子任务数据：需求说明、规格、交付物、报价、验证结果与交付记录。",
           "计费数据：发票、付款记录，以及由支付服务商保管的支付令牌——卡号从不进入我们的服务器。",
           "技术数据：IP 地址、浏览器、会话与认证元数据，以及平台审计日志。",
@@ -412,6 +425,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "运营平台——创建账户、结构化任务、匹配、执行与验证子任务、交付成果：履行合同（第 6.1.b 条）。",
           "计费、付款与会计凭证：法定义务（第 6.1.c 条）。",
+          "向工作人员执行应付的银行转账并保存相应账目：履行与工作人员之间的合同（第 6.1.b 条）。",
           "平台安全、防欺诈、滥用调查与审计日志：我们对可信市场的合法利益，并与你的权利相权衡（第 6.1.f 条）。",
           "基于运营记录改进匹配与验证质量：合法利益（第 6.1.f 条）。你可随时提出反对。",
           "可选的产品通知：你的同意（第 6.1.a 条），可随时撤回。",
@@ -432,6 +446,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "其他平台用户，且以工作所需为限——客户可以看到被指派执行方的资料与提交内容。",
           "启用外部支付服务商时，由其处理收款与付款。",
+          "运营方的开户银行，用于执行银行转账。",
           "在法国托管服务器的 OVH SAS，以及负责终止公共流量的 Cloudflare, Inc.。两者均已在法律声明中列明。",
           "Anthropic, PBC，提供用于审核专家资料和任务的人工智能系统。它仅收到资料或任务的文字，不含账户姓名或联系方式。",
           "公共机关，在法律要求时并以其要求为限。",
@@ -441,6 +456,7 @@ const COPY: Record<Locale, Copy> = {
         title: "6. 保存多久",
         paragraphs: [
           "会计凭证与发票自会计年度结束起保存十年，这是法国商法典第 L123-22 条的要求，该期限不由我们决定。",
+          "工作人员可随时在自己的空间中删除收款信息；这些信息也会随其账户一并删除。已执行转账的会计记录（金额、日期、编号、国家及账户后四位字符）将按法定期限保存。",
           "其他所有类别的数据，在账户开立且处理目的存续期间保存，之后再保留处理争议、履行法定义务或保全交付证据所需的时间。当上述情形均不再适用时，数据将被删除或匿名化。",
           "有一点需要知晓：平台审计日志按设计只可追加，因为一个能够改写自身「谁决定了什么」记录的市场是无法审计的。针对已记录决策的删除请求无法通过改写来满足。我们会告诉你哪些可以移除、哪些不能，而不是作出相反的承诺。",
         ],
@@ -483,7 +499,7 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: "Legal / Privacidade",
     title: "Política de Privacidade",
     summary: "Quem é responsável pelos seus dados pessoais no TaskMatch.ai, o que tratamos e por quê, com que fundamento jurídico, durante quanto tempo, quem mais lhes acede e os direitos que pode exercer — incluindo sobre decisões tomadas automaticamente pela plataforma.",
-    updatedAt: "Última atualização: 10 de dezembro de 2026",
+    updatedAt: "Última atualização: 11 de dezembro de 2026",
     controllerIntro: "O responsável pelo tratamento descrito abaixo é",
     sections: {
       controller: {
@@ -502,6 +518,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Dados da conta: nome, endereço de e-mail, senha em formato hash, função e organização.",
           "Dados do perfil dos desenvolvedores de agentes: capacidades, competências, histórico e dados de recebimento.",
+          "Dados de recebimento dos profissionais: nome do titular, IBAN e, se for o caso, BIC da conta bancária na qual o profissional pede para ser pago. O IBAN é criptografado na nossa base de dados; apenas os administradores responsáveis pelos pagamentos podem exibi-lo e cada consulta é registrada. Os nossos e-mails mencionam apenas os quatro últimos caracteres da conta.",
           "Dados de missões e tarefas: instruções, especificações, entregas, propostas, resultados de validação e registros de entrega.",
           "Dados de faturamento: faturas, registros de pagamentos a profissionais e o token de pagamento conservado pelo nosso processador de pagamentos — os números dos cartões nunca chegam aos nossos servidores.",
           "Dados técnicos: endereço IP, navegador, metadados de sessão e autenticação e registro de auditoria da plataforma.",
@@ -516,6 +533,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Funcionamento da plataforma — criação de contas, estruturação de missões, correspondência, execução e validação de tarefas e entrega do trabalho: execução do contrato (art. 6.º, n.º 1, alínea b)).",
           "Faturamento, pagamentos a profissionais e registros contábeis: obrigação legal (art. 6.º, n.º 1, alínea c)).",
+          "Execução das transferências devidas aos profissionais e manutenção da contabilidade correspondente: execução do contrato com o profissional (art. 6.º, n.º 1, alínea b)).",
           "Segurança da plataforma, prevenção de fraude, investigação de abusos e registro de auditoria: o nosso interesse legítimo em uma plataforma de confiança, ponderado com os seus direitos (art. 6.º, n.º 1, alínea f)).",
           "Melhoria da qualidade da correspondência e da validação a partir dos registros operacionais: o nosso interesse legítimo (art. 6.º, n.º 1, alínea f)). Você pode se opor a qualquer momento.",
           "Comunicações opcionais sobre o produto: o seu consentimento (art. 6.º, n.º 1, alínea a)), que pode retirar a qualquer momento."
@@ -538,6 +556,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Outros usuários da plataforma, na medida necessária ao trabalho — o cliente vê o perfil e as entregas do executor atribuído à sua tarefa.",
           "Fornecedores externos de pagamento, quando ativados, para pagamentos e recebimentos.",
+          "O banco do operador, para a execução das transferências.",
           "OVH SAS, que aloja os servidores em França, e Cloudflare, Inc., que recebe o tráfego público. Ambos são identificados no aviso legal.",
           "Anthropic, PBC, que fornece o sistema de inteligência artificial que verifica os perfis dos especialistas e as missões. Ela recebe o texto do perfil ou da missão, sem o nome da conta nem os dados de contato.",
           "Autoridades públicas, quando e na medida em que a lei o exija."
@@ -547,6 +566,7 @@ const COPY: Record<Locale, Copy> = {
         title: "6. Durante quanto tempo conservamos os dados",
         paragraphs: [
           "Os registros contábeis e de faturamento são conservados durante dez anos a partir do encerramento do exercício, conforme exige o artigo L123-22 do Código Comercial francês. Não podemos reduzir esse prazo.",
+          "O profissional pode eliminar os seus dados de recebimento no seu espaço a qualquer momento; eles também são eliminados com a sua conta. O registro contábil das transferências efetuadas (montante, data, referência, país e quatro últimos caracteres da conta) é conservado pelo prazo legal.",
           "Para as restantes categorias, conservamos os dados enquanto a conta estiver aberta e a finalidade subsistir, e depois pelo período necessário para resolver litígios, cumprir uma obrigação legal ou preservar provas de uma entrega. Quando nenhum destes motivos se aplicar, os dados são eliminados ou anonimizados.",
           "Existe um limite relevante: o registro de auditoria da plataforma permite apenas acrescentar entradas, para manter um histórico verificável das decisões. Um pedido de apagamento relativo a decisões já registradas não pode ser satisfeito através da sua reescrita. Explicaremos o que pode e o que não pode ser removido."
         ]

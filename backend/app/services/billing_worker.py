@@ -200,7 +200,9 @@ async def run_once(factory=async_session_factory, *, execution=None):
             if funding:
                 funding.last_error = error
         if error and kind == "transfer":
-            if payment and not payment.transfer_id and payment.payment_status not in ("refunded", "reversed"):
+            # A payment handed to the operator's bank transfer is no longer this worker's to mark.
+            if (payment and payment.provider == "stripe_connect" and not payment.transfer_id
+                    and payment.payment_status not in ("refunded", "reversed")):
                 # A mismatched source charge cannot have funded this contract. On
                 # replay the processor also checks for an existing transfer first.
                 if operation.external_started_at and not settlement_mismatch:

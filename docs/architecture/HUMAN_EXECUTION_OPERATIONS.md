@@ -151,6 +151,57 @@ ci-dessus ne passent plus par un opérateur. Sans clé, ou avec le drapeau à
   interrompue » part vers l'opérateur. Une réponse inutilisable n'est jamais
   transformée en décision.
 
+## Versement par virement et litiges
+
+Le paiement du client est encaissé sur le compte de la plateforme et y reste jusqu'à
+l'acceptation du travail. Avec `BANK_PAYOUTS_ENABLED=true`, le versement à l'intervenant suit
+une seule de ces deux voies, choisie à l'acceptation :
+
+- compte de versement hébergé prêt : transfert automatique, comme avant ;
+- sinon : virement fait par l'opérateur (`provider = bank_transfer`), sur le compte bancaire
+  que l'intervenant a déclaré dans son espace (`payout_details`, IBAN chiffré par le coffre).
+
+Rien de tout cela ne conditionne l'accès aux missions : un intervenant vérifié peut accepter
+une mission sans avoir déclaré de compte. Si le travail est accepté avant, le paiement attend,
+l'intervenant reçoit un e-mail qui lui demande son compte et sa page le lui rappelle. Dès que
+le compte est connu, l'opérateur reçoit l'alerte « Un versement par virement est à faire ».
+
+Geste de l'opérateur, dans `/admin/payments` : « Verser par virement » affiche le titulaire,
+l'IBAN, le montant et un libellé conseillé (chaque affichage est journalisé :
+`payment.bank_details_viewed`) ; après avoir fait le virement depuis la banque de la société,
+il saisit sa référence et enregistre (`payment.bank_transfer_paid`). L'intervenant est prévenu
+par e-mail. L'enregistrement ne déplace aucun argent, et il est refusé si le paiement du
+client est contesté, remboursé ou en cours de remboursement.
+
+Garde-fous : une voie par paiement, jamais deux ; un transfert automatique déjà commencé
+n'est jamais repris par virement ; un virement enregistré reste « payé » même si le client
+est remboursé ensuite, puisqu'il ne peut pas être repris. `STRIPE_CONNECT_ONBOARDING=false`
+masque le compte de versement hébergé tant que le prestataire de paiement n'en ouvre pas.
+
+L'intervenant peut retirer son compte à tout moment (`worker.payout_details_removed`) : un
+versement encore dû attend alors un nouveau compte et ne peut plus être enregistré. Enregistrer
+la référence aussitôt le virement fait évite de se retrouver avec un virement parti et un compte
+retiré entre-temps ; dans ce cas, demander à l'intervenant de ressaisir son compte, puis
+enregistrer.
+
+Les IBAN sont chiffrés avec la clé du coffre (`VAULT_SECRET_KEY`, à défaut `SECRET_KEY`). Changer
+cette clé sans rechiffrer les rend illisibles : l'écran de versement le dit et chaque intervenant
+concerné doit ressaisir son compte.
+
+Litige : quand un client refuse le travail d'un intervenant (décision `rejected`, ou dernière
+demande de reprise épuisée, ce qui ferme la mission) ou conteste une livraison déjà approuvée,
+l'opérateur reçoit l'alerte « Litige : un client conteste une livraison ». L'argent ne bouge
+pas. Le lien de l'alerte ouvre la mission (`/human-tasks?view=review&mission=<id>`), où
+l'équipe tranche :
+
+- tant que la livraison attend une décision : l'approuver, comme le ferait le client ;
+- après un refus définitif : « Donner raison à l'intervenant », qui rouvre la dernière livraison
+  refusée et l'approuve (`human_task.refusal_overruled`, réservé aux administrateurs, refusé si
+  le client a été remboursé) ;
+- quand toutes les tâches sont approuvées : « Accepter la mission à la place du client », ce
+  qui ouvre le versement ;
+- ou donner raison au client : le rembourser depuis `/admin/payments`.
+
 ## Compatibilité et déploiement
 
 Aucune copie des jobs, tasks, bids, assignments, submissions ou paiements.

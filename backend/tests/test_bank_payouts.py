@@ -1,0 +1,543 @@
+"""A worker without a payout account is paid by the operator's transfer, once and only once."""
+import uuid
+from email.message import EmailMessage
+
+import pytest
+from sqlalchemy import select, update
+
+from app.core.config import settings
+from app.models import AuditLog
+from app.models.billing import BillingOperation, JobFunding, PayoutDetails, StripeConnectAccount
+from app.models.job import Job
+from app.models.mail import MailOutbox
+from app.models.payment import PaymentRecord
+from app.services import bank_payouts
+from test_human_tasks import human_enabled as human_enabled
+from test_lifecycle_integration import market as market, request, submitted_task
+from test_stripe_lifecycle import funding_for
+
+IBAN = 'FR76 3000 6000 0112 3456 7890 189'
+DETAILS = {'holder_name': 'Camille Martin', 'iban': IBAN, 'bic': 'agrifrpp'}
+PROFILE = {'country': 'FR', 'languages': ['fr'], 'timezone': 'Europe/Paris', 'skills': ['translation'],
+           'available': True, 'data_consent': True}
+
+
+@pytest.fixture(autouse=True)
+def transfers_by_the_operator(monkeypatch):
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', True)
+    monkeypatch.setattr(settings, 'AI_REVIEW_ENABLED', False)
+
+
+async def worker(m, role='developer', *, verified=True):
+    await request(m, 'PUT', '/workers/me', role=role, json=PROFILE)
+    if verified:
+        await request(m, 'POST', f"/workers/{m.users[role].id}/verify", role='admin',
+                      json={'verification_status': 'verified', 'attested_skills': ['translation'],
+                            'notes': 'Identity verified independently'})
+    return await request(m, 'GET', '/workers/me', role=role)
+
+
+async def accepted_work(m):
+    """Funded work, delivered, approved and accepted by the client: the worker's share is due."""
+    job_id, _task_id, _assignment, submission_id = await submitted_task(m)
+    funding = await funding_for(m, job_id)
+    await request(m, 'POST', f'/submissions/{submission_id}/reviews', expected=201,
+                  json={'submission_id': submission_id, 'decision': 'approved', 'score': 95})
+    async with m.db() as db:
+        from app.services.workflow_service import finalize_job_if_done
+        await finalize_job_if_done(db, await db.get(Job, uuid.UUID(job_id)))
+        await db.commit()
+    await request(m, 'POST', f'/jobs/{job_id}/accept')
+    async with m.db() as db:
+        payment = await db.scalar(select(PaymentRecord).where(PaymentRecord.job_id == uuid.UUID(job_id)))
+    return job_id, funding, payment
+
+
+async def rows(m, model, *where):
+    async with m.db() as db:
+        return list((await db.scalars(select(model).where(*where))).all())
+
+
+async def transfer_alerts(m):
+    return [a for a in await rows(m, MailOutbox, MailOutbox.kind == 'alert')
+            if a.payload['subject'] == 'Un versement par virement est à faire']
+
+
+@pytest.mark.parametrize('iban', [IBAN, 'GB82 WEST 1234 5698 7654 32', 'de89-3704-0044-0532-0130-00',
+                                  'NL91ABNA0417164300'])
+def test_real_account_numbers_are_accepted(iban):
+    cleaned = bank_payouts.clean_iban(iban)
+    assert cleaned == cleaned.upper() and ' ' not in cleaned and '-' not in cleaned
+
+
+@pytest.mark.parametrize('iban', ['', 'FR76 3000 6000 0112 3456 7890 188', 'FR76 3000 6000 0112 3456 7890 18',
+                                  'GB82 WEST 1234 5698 7654 321', '1234567890123456', 'FR7630006000011234567890189<'])
+def test_mistyped_account_numbers_are_refused(iban):
+    with pytest.raises(bank_payouts.InvalidDetails):
+        bank_payouts.clean_iban(iban)
+
+
+@pytest.mark.parametrize('field,value', [('holder_name', 'C'), ('holder_name', 'Camille <b>'),
+                                         ('iban', 'FR76 3000 6000 0112 3456 7890 188'), ('bic', 'AGRI')])
+async def test_a_worker_is_told_which_field_is_wrong(market, human_enabled, field, value):
+    await worker(market)
+    answer = await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=422,
+                           json={**DETAILS, field: value})
+    assert answer['detail'] == {'field': field}
+    assert await rows(market, PayoutDetails) == []
+
+
+async def test_a_verified_worker_takes_missions_before_giving_any_bank_details(market, human_enabled):
+    before = await worker(market)
+    # Nobody is lost for not having typed an account number yet.
+    assert before['payment_eligible'] is True and before['eligibility_reasons'] == []
+    assert before['payout_methods']['bank_transfer'] is True and before['payout_details'] is None
+    assert before['payout_waiting'] == 0
+    saved = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    assert saved['payment_eligible'] is True and saved['eligibility_reasons'] == []
+    assert saved['payout_details']['holder_name'] == 'Camille Martin'
+    assert saved['payout_details']['iban_masked'] == 'FR•• •••• 0189' and saved['payout_details']['bic'] == 'AGRIFRPP'
+    # The number is stored encrypted and never returned.
+    stored, = await rows(market, PayoutDetails)
+    assert '30006000011234567890189' not in stored.iban_encrypted
+    assert '30006000011234567890189' not in str(saved)
+    audit, = await rows(market, AuditLog, AuditLog.action == 'worker.payout_details_saved')
+    assert audit.payload_json == {'country': 'FR', 'last4': '0189', 'replaced': False}
+
+
+async def test_every_change_of_account_is_announced_to_its_owner(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer',
+                  json={'holder_name': 'Camille Martin', 'iban': 'GB82 WEST 1234 5698 7654 32'})
+    mails = await rows(market, MailOutbox, MailOutbox.kind == 'worker_payout')
+    assert [(m.payload['event'], m.payload['last4']) for m in mails] == [('details', '0189'), ('details', '5432')]
+    assert all('WEST' not in str(m.payload) and '3000' not in str(m.payload) for m in mails)
+    stored, = await rows(market, PayoutDetails)
+    assert (stored.iban_country, stored.iban_last4, stored.bic) == ('GB', '5432', None)
+    audits = await rows(market, AuditLog, AuditLog.action == 'worker.payout_details_saved')
+    assert sorted(a.payload_json['replaced'] for a in audits) == [False, True]
+
+
+async def test_bank_details_need_a_profile_and_the_option(market, human_enabled, monkeypatch):
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=409, json=DETAILS)
+    await worker(market)
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', False)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=409, json=DETAILS)
+    view = await request(market, 'GET', '/workers/me', role='developer')
+    assert view['payout_methods']['bank_transfer'] is False
+    assert view['eligibility_reasons'] == ['payment_onboarding_required']
+
+
+async def test_details_saved_before_the_option_closed_no_longer_count(market, human_enabled, monkeypatch):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', False)
+    view = await request(market, 'GET', '/workers/me', role='developer')
+    assert view['eligibility_reasons'] == ['payment_onboarding_required']
+
+
+async def test_accepted_work_is_handed_to_the_operator_when_there_is_no_payout_account(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    assert (payment.provider, payment.payment_status, payment.transfer_id) == ('bank_transfer', 'releasable', None)
+    # No automatic transfer may run beside the operator's.
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+    alert, = await transfer_alerts(market)
+    assert 'Camille' not in str(alert.payload) and '0189' not in str(alert.payload)
+    due, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_due')
+    assert due.entity_id == str(payment.id)
+    earnings = await request(market, 'GET', '/worker-portal/earnings', role='developer')
+    assert earnings['items'][0]['method'] == 'bank_transfer' and earnings['items'][0]['status'] == 'releasable'
+
+
+async def test_a_ready_payout_account_keeps_the_automatic_transfer(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    async with market.db() as db:
+        db.add(StripeConnectAccount(user_id=market.users['developer'].id, account_id='acct_ready',
+                                    transfers_enabled=True, payouts_enabled=True, livemode=False))
+        await db.commit()
+    _job, _funding, payment = await accepted_work(market)
+    assert (payment.provider, payment.payment_status) == ('stripe_connect', 'releasable')
+    operation, = await rows(market, BillingOperation, BillingOperation.kind == 'transfer')
+    assert operation.key == f'transfer:{payment.id}'
+    assert await transfer_alerts(market) == []
+
+
+async def test_someone_who_is_not_a_worker_keeps_the_automatic_route(market, human_enabled):
+    _job, _funding, payment = await accepted_work(market)
+    assert payment.provider == 'stripe_connect'
+    assert len(await rows(market, BillingOperation, BillingOperation.kind == 'transfer')) == 1
+
+
+async def test_money_due_before_the_account_is_known_waits_for_the_worker(market, human_enabled):
+    await worker(market)
+    _job, _funding, payment = await accepted_work(market)
+    assert (payment.provider, payment.payment_status) == ('bank_transfer', 'releasable')
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+    # The worker is asked for the account; the operator has nothing to do yet.
+    asked, = await rows(market, MailOutbox, MailOutbox.kind == 'worker_payout')
+    assert asked.payload['event'] == 'waiting' and asked.payload['amount'].endswith(payment.currency.upper())
+    assert await transfer_alerts(market) == []
+    assert (await request(market, 'GET', '/workers/me', role='developer'))['payout_waiting'] == 1
+    path = f'/payments/{payment.id}/bank-transfer'
+    await request(market, 'GET', path, role='admin', expected=409)
+    await request(market, 'POST', path + '/paid', role='admin', expected=409, json={'reference': 'VIR-1'})
+    # The account arrives: now the transfer is the operator's to make.
+    saved = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    assert saved['payout_waiting'] == 0
+    assert len(await transfer_alerts(market)) == 1
+    paid = await request(market, 'POST', path + '/paid', role='admin', json={'reference': 'VIR-1'})
+    assert paid['payment_status'] == 'paid'
+
+
+async def test_a_payout_account_opened_instead_takes_the_waiting_payment_back(market, human_enabled):
+    from app.services import billing_service
+    await worker(market)
+    _job, _funding, payment = await accepted_work(market)
+    assert payment.provider == 'bank_transfer'
+    async with market.db() as db:
+        db.add(StripeConnectAccount(user_id=market.users['developer'].id, account_id='acct_later',
+                                    transfers_enabled=True, payouts_enabled=True, livemode=False))
+        await db.flush()
+        await billing_service.queue_user_payouts(db, market.users['developer'].id)
+        await db.commit()
+        assert (await db.get(PaymentRecord, payment.id)).provider == 'stripe_connect'
+    operation, = await rows(market, BillingOperation, BillingOperation.kind == 'transfer')
+    assert operation.key == f'transfer:{payment.id}'
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
+                  json={'reference': 'VIR-1'})
+
+
+async def test_with_bank_details_on_file_the_operator_keeps_the_payment(market, human_enabled):
+    from app.services import billing_service
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    async with market.db() as db:
+        db.add(StripeConnectAccount(user_id=market.users['developer'].id, account_id='acct_later',
+                                    transfers_enabled=True, payouts_enabled=True, livemode=False))
+        await db.flush()
+        await billing_service.queue_user_payouts(db, market.users['developer'].id)
+        await db.commit()
+        assert (await db.get(PaymentRecord, payment.id)).provider == 'bank_transfer'
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+
+
+async def test_the_operator_reads_the_account_and_records_the_transfer(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    path = f'/payments/{payment.id}/bank-transfer'
+    await request(market, 'GET', path, role='developer', expected=403)
+    await request(market, 'GET', path, expected=403)
+    seen = await request(market, 'GET', path, role='admin')
+    assert seen['iban'] == 'FR7630006000011234567890189' and seen['holder_name'] == 'Camille Martin'
+    assert seen['bic'] == 'AGRIFRPP' and seen['status'] == 'releasable'
+    assert seen['amount'] == float(payment.net_amount) and seen['label'] == f'TaskMatch {str(payment.id)[:8]}'
+    view, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed')
+    assert view.actor_id == str(market.users['admin'].id) and view.payload_json == {'last4': '0189'}
+
+    await request(market, 'POST', path + '/paid', role='developer', expected=403, json={'reference': 'VIR-1'})
+    await request(market, 'POST', path + '/paid', role='admin', expected=422, json={'reference': ' x '})
+    paid = await request(market, 'POST', path + '/paid', role='admin', json={'reference': '  VIR 2026-12-11 / 0042 '})
+    assert paid['payment_status'] == 'paid' and paid['provider_ref'] == 'VIR 2026-12-11 / 0042'
+    # Recording the same transfer twice changes nothing; another reference is refused.
+    await request(market, 'POST', path + '/paid', role='admin', json={'reference': 'VIR 2026-12-11 / 0042'})
+    await request(market, 'POST', path + '/paid', role='admin', expected=409, json={'reference': 'VIR-OTHER'})
+    record, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_paid')
+    assert record.payload_json['reference'] == 'VIR 2026-12-11 / 0042' and record.payload_json['last4'] == '0189'
+    sent, = [m for m in await rows(market, MailOutbox, MailOutbox.kind == 'worker_payout')
+             if m.payload['event'] == 'sent']
+    assert sent.payload['reference'] == 'VIR 2026-12-11 / 0042' and sent.payload['last4'] == '0189'
+    assert sent.payload['amount'].endswith(payment.currency.upper())
+    earnings = await request(market, 'GET', '/worker-portal/earnings', role='developer')
+    assert (earnings['items'][0]['status'], earnings['items'][0]['reference']) == ('paid', 'VIR 2026-12-11 / 0042')
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+
+
+@pytest.mark.parametrize('state', ['disputed', 'refund_pending', 'refunded'])
+async def test_contested_or_refunded_client_money_is_never_paid_out(market, human_enabled, state):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, funding, payment = await accepted_work(market)
+    async with market.db() as db:
+        await db.execute(update(JobFunding).where(JobFunding.id == funding.id).values(status=state))
+        await db.commit()
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=402,
+                  json={'reference': 'VIR-1'})
+    async with market.db() as db:
+        assert (await db.get(PaymentRecord, payment.id)).payment_status == 'releasable'
+
+
+async def test_only_payments_handed_to_the_operator_can_be_recorded(market, human_enabled):
+    _job, _funding, payment = await accepted_work(market)
+    await request(market, 'GET', f'/payments/{payment.id}/bank-transfer', role='admin', expected=409)
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
+                  json={'reference': 'VIR-1'})
+    await request(market, 'POST', f'/payments/{uuid.uuid4()}/bank-transfer/paid', role='admin', expected=404,
+                  json={'reference': 'VIR-1'})
+
+
+async def test_a_payment_released_before_the_option_opened_follows_the_bank_details(market, human_enabled,
+                                                                                 monkeypatch):
+    await worker(market)
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', False)
+    _job, _funding, payment = await accepted_work(market)
+    assert payment.provider == 'stripe_connect'
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', True)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    async with market.db() as db:
+        moved = await db.get(PaymentRecord, payment.id)
+        assert (moved.provider, moved.payment_status) == ('bank_transfer', 'releasable')
+    # The automatic transfer that had not started is withdrawn.
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+
+
+@pytest.mark.parametrize('started', ['external', 'processing'])
+async def test_a_transfer_already_under_way_is_never_doubled(market, human_enabled, started, monkeypatch):
+    from app.services import billing_service
+    await worker(market)
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', False)
+    _job, _funding, payment = await accepted_work(market)
+    monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', True)
+    async with market.db() as db:
+        operation = await db.scalar(select(BillingOperation).where(BillingOperation.kind == 'transfer'))
+        if started == 'external':
+            operation.external_started_at = billing_service.now()
+        else:
+            operation.status = 'processing'
+        await db.commit()
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    async with market.db() as db:
+        assert (await db.get(PaymentRecord, payment.id)).provider == 'stripe_connect'
+    assert len(await rows(market, BillingOperation, BillingOperation.kind == 'transfer')) == 1
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
+                  json={'reference': 'VIR-1'})
+
+
+async def test_a_refund_leaves_a_transfer_already_sent_as_paid(market, human_enabled):
+    from app.services.billing_processors import _not_settled_by_bank
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, funding, payment = await accepted_work(market)
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', json={'reference': 'VIR-1'})
+    async with market.db() as db:
+        db.add(PaymentRecord(job_id=payment.job_id, client_user_id=payment.client_user_id, funding_id=funding.id,
+                             gross_amount=1, platform_fee=0, net_amount=1, currency=payment.currency,
+                             payment_status='releasable', provider='bank_transfer'))
+        await db.flush()
+        await db.execute(update(PaymentRecord).where(PaymentRecord.funding_id == funding.id, _not_settled_by_bank())
+                         .values(payment_status='refunded'))
+        await db.commit()
+        states = sorted((await db.scalars(select(PaymentRecord.payment_status)
+                                          .where(PaymentRecord.funding_id == funding.id))).all())
+    assert states == ['paid', 'refunded']
+
+
+async def test_a_failed_automatic_step_cannot_mark_a_bank_payment(market, human_enabled):
+    from app.services import billing_worker
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    async with market.db() as db:
+        from app.services import billing_service
+        await billing_service.enqueue_operation(db, 'transfer', payment.id, f'transfer:{payment.id}')
+        await db.commit()
+    while await billing_worker.run_once(execution=False):
+        pass
+    async with market.db() as db:
+        kept = await db.get(PaymentRecord, payment.id)
+        assert (kept.provider, kept.payment_status, kept.payout_error) == ('bank_transfer', 'releasable', None)
+
+
+@pytest.mark.parametrize('language', ['en', 'fr', 'es', 'pt', 'zh', 'de'])
+@pytest.mark.parametrize('event', ['details', 'sent', 'waiting'])
+def test_the_worker_is_written_to_in_their_language(language, event):
+    message = EmailMessage()
+    bank_payouts.render_mail(message, {'email': 'worker@example.com', 'language': language, 'event': event,
+                                       'last4': '0189', 'amount': '42.00 EUR', 'reference': 'VIR-7',
+                                       'mission': 'Relecture <b>'})
+    text = message.get_body(('plain',)).get_content()
+    html = message.get_body(('html',)).get_content()
+    assert message['To'] == 'worker@example.com' and message['Subject'].startswith('TaskMatch | ')
+    assert '{' not in text and '{' not in html
+    assert settings.BILLING_SITE_URL.rstrip('/') + '/human-tasks?view=work' in text
+    assert ('0189' in text) is (event != 'waiting')
+    if event != 'details':
+        assert '42.00 EUR' in text and 'Relecture &lt;b&gt;' in html
+    if event == 'sent':
+        assert 'VIR-7' in text
+
+
+async def delivered_human_work(m):
+    """A person's result waiting for the client's review on a paid mission."""
+    from test_human_tasks import funded_human, verified_worker
+    t = await funded_human(m)
+    await verified_worker(m)
+    await request(m, 'POST', f"/human-tasks/{t['task_id']}/claim", role='developer')
+    sub = await request(m, 'POST', f"/human-tasks/{t['task_id']}/result", role='developer', expected=201,
+                        json={'summary': 'Completed the review', 'evidence': {'report': 'Corrected translation'}})
+    return t, sub
+
+
+async def disputes(m):
+    return [a for a in await rows(m, MailOutbox, MailOutbox.kind == 'alert')
+            if a.payload['subject'] == 'Litige : un client conteste une livraison']
+
+
+async def test_a_refused_delivery_is_brought_to_the_operator_team(market, human_enabled):
+    t, sub = await delivered_human_work(market)
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'rejected', 'notes': 'Not what was asked'})
+    alert, = await disputes(market)
+    text = ' '.join(alert.payload['lines'])
+    assert f"mission={t['task_id']}" in text and 'reste sur le compte de la plateforme' in text
+    # No name, no reason typed by the client: the alert only says where to look.
+    assert 'Not what was asked' not in text
+
+
+async def test_a_simple_request_for_changes_is_not_a_dispute(market, human_enabled):
+    _t, sub = await delivered_human_work(market)
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'rework_requested', 'notes': 'One more pass'})
+    assert await disputes(market) == []
+
+
+async def test_an_approved_delivery_raises_nothing(market, human_enabled):
+    _t, sub = await delivered_human_work(market)
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'approved'})
+    assert await disputes(market) == []
+
+
+async def test_a_worker_takes_their_bank_account_back_and_due_work_waits_again(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    gone = await request(market, 'DELETE', '/workers/me/payout-details', role='developer')
+    assert gone['payout_details'] is None and gone['payout_waiting'] == 1 and gone['payment_eligible'] is True
+    assert await rows(market, PayoutDetails) == []
+    removed, = await rows(market, AuditLog, AuditLog.action == 'worker.payout_details_removed')
+    assert removed.payload_json == {'country': 'FR', 'last4': '0189'}
+    # Nothing can be paid on an account that is no longer on file.
+    await request(market, 'GET', f'/payments/{payment.id}/bank-transfer', role='admin', expected=409)
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
+                  json={'reference': 'VIR-1'})
+    # Deleting twice is harmless.
+    await request(market, 'DELETE', '/workers/me/payout-details', role='developer')
+
+
+async def test_a_last_refusal_closes_the_mission_and_calls_the_team(market, human_enabled):
+    from app.models.task import Task
+    t, sub = await delivered_human_work(market)
+    async with market.db() as db:
+        task = await db.get(Task, uuid.UUID(t['task_id']))
+        task.max_retries = 1
+        await db.commit()
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'rework_requested', 'notes': 'Still wrong'})
+    alert, = await disputes(market)
+    assert 'refusé définitivement' in alert.payload['lines'][0]
+
+
+async def test_a_contested_delivery_of_a_persons_work_reaches_the_team(market, human_enabled):
+    t, sub = await delivered_human_work(market)
+    await funding_for(market, t['parent_job_id'])
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'approved'})
+    await request(market, 'POST', f"/jobs/{t['parent_job_id']}/dispute", json={'reason': 'Half of it is missing'})
+    alert, = await disputes(market)
+    assert 'Half of it' not in str(alert.payload) and t['parent_job_id'] in ' '.join(alert.payload['lines'])
+
+
+async def test_a_contested_automatic_delivery_is_simply_redone(market, human_enabled):
+    job_id, _task_id, _assignment, submission_id = await submitted_task(market)
+    await funding_for(market, job_id)
+    await request(market, 'POST', f'/submissions/{submission_id}/reviews', expected=201,
+                  json={'submission_id': submission_id, 'decision': 'approved', 'score': 95})
+    async with market.db() as db:
+        from app.services.workflow_service import finalize_job_if_done
+        await finalize_job_if_done(db, await db.get(Job, uuid.UUID(job_id)))
+        await db.commit()
+    await request(market, 'POST', f'/jobs/{job_id}/dispute', json={'reason': 'Not good enough'})
+    assert await disputes(market) == []
+
+
+async def test_a_skill_the_worker_removes_is_no_longer_shown_as_verified(market, human_enabled):
+    await request(market, 'PUT', '/workers/me', role='developer',
+                  json={'country': 'FR', 'languages': ['fr'], 'timezone': 'Europe/Paris',
+                        'skills': ['translation', 'proofreading'], 'available': True, 'data_consent': True})
+    await request(market, 'POST', f"/workers/{market.users['developer'].id}/verify", role='admin',
+                  json={'verification_status': 'verified', 'attested_skills': ['translation', 'proofreading'],
+                        'notes': 'Checked'})
+    saved = await request(market, 'PUT', '/workers/me', role='developer',
+                          json={'country': 'FR', 'languages': ['fr'], 'timezone': 'Europe/Paris',
+                                'skills': ['translation'], 'available': True, 'data_consent': True})
+    assert saved['attested_skills'] == ['translation'] and saved['verification_status'] == 'verified'
+    again = await request(market, 'PUT', '/workers/me', role='developer',
+                          json={'country': 'FR', 'languages': ['fr'], 'timezone': 'Europe/Paris',
+                                'skills': ['translation', 'proofreading'], 'available': True, 'data_consent': True})
+    assert again['attested_skills'] == ['translation']
+
+
+async def refused_for_good(m):
+    """A person's delivery the client refused with the last request for changes: the mission is closed."""
+    from app.models.task import Task
+    t, sub = await delivered_human_work(m)
+    await funding_for(m, t['parent_job_id'])
+    async with m.db() as db:
+        (await db.get(Task, uuid.UUID(t['task_id']))).max_retries = 1
+        await db.execute(StripeConnectAccount.__table__.delete())
+        await db.commit()
+    await request(m, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'rework_requested', 'notes': 'Still wrong'})
+    return t, sub
+
+
+async def test_the_team_gives_reason_to_the_worker_after_a_last_refusal(market, human_enabled):
+    t, sub = await refused_for_good(market)
+    approve = {'submission_id': sub['id'], 'decision': 'approved', 'notes': 'The delivery matches the request'}
+    # Neither side can reopen the mission alone.
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=409, json=approve)
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='developer', expected=403, json=approve)
+    assert (await request(market, 'GET', f"/human-tasks/{t['task_id']}"))['actions']['can_overrule'] is False
+    seen = await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='admin')
+    assert seen['status'] == 'cancelled' and seen['actions']['can_overrule'] is True
+    # The team can only decide for the worker here: the refusal itself already stands.
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='admin', expected=409,
+                  json={**approve, 'decision': 'rejected'})
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='admin', expected=201, json=approve)
+    decided, = await rows(market, AuditLog, AuditLog.action == 'human_task.refusal_overruled')
+    assert decided.entity_id == t['task_id']
+    seen = await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='admin')
+    assert seen['status'] == 'approved' and seen['actions']['can_overrule'] is False
+    assert seen['actions']['can_accept'] is True
+    # Accepting in the client's place opens the worker's payment, by the operator's transfer.
+    await request(market, 'POST', f"/jobs/{t['parent_job_id']}/accept", role='admin')
+    payment, = await rows(market, PaymentRecord, PaymentRecord.job_id == uuid.UUID(t['parent_job_id']))
+    assert (payment.provider, payment.payment_status) == ('bank_transfer', 'releasable')
+    assert payment.developer_user_id == market.users['developer'].id
+    # Decided once.
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='admin', expected=409, json=approve)
+
+
+async def test_a_refunded_client_cannot_be_overruled(market, human_enabled):
+    t, sub = await refused_for_good(market)
+    async with market.db() as db:
+        await db.execute(update(JobFunding).values(status='refunded'))
+        await db.commit()
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='admin', expected=402,
+                  json={'submission_id': sub['id'], 'decision': 'approved'})
+
+
+async def test_the_team_accepts_in_the_clients_place_while_the_delivery_waits(market, human_enabled):
+    t, sub = await delivered_human_work(market)
+    await funding_for(market, t['parent_job_id'])
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", role='admin', expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'approved'})
+    seen = await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='admin')
+    assert seen['actions']['can_accept'] is True
+    assert (await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='developer'))['actions']['can_accept'] is False

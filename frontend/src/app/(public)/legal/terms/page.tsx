@@ -41,7 +41,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Terms of Service",
     summary:
       "The terms that govern access to and use of TaskMatch.ai — who may contract, how the marketplace works, payments and transfers, who owns the deliverables, liability, and the law that applies.",
-    updatedAt: "Last updated: 3 December 2026",
+    updatedAt: "Last updated: 11 December 2026",
     operatedBy: "The TaskMatch operator, your contracting party and the entity that collects payments and issues invoices is",
     sections: {
       acceptance: {
@@ -78,7 +78,8 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "TaskMatch sets the price of a task and presents it before any work begins. Platform fees are those published on the pricing page at the time of the order. Prices are exclusive of VAT, which is added where applicable.",
           "Payment and payout pages are hosted by an external payment provider. Its identity, terms and privacy notices are displayed in those hosted flows; you can request current provider details from the publisher before proceeding.",
-          "New jobs are paid through the hosted payment page before execution. Eligible developers receive transfers after client acceptance. The payment provider manages bank payouts separately; existing manual payment records remain explicitly identified.",
+          "New jobs are paid through the hosted payment page before execution. Eligible developers receive transfers after client acceptance. For connected payment accounts, the payment provider manages bank payouts separately; existing manual payment records remain explicitly identified.",
+          "For missions entrusted to workers, the operator collects the client's payment and keeps it until the work is accepted. It then pays the worker the agreed net amount: by transfer to their connected payment account when they have one, otherwise by bank transfer to the account the worker has declared in their space. A worker may accept a mission before declaring that account; the payout then waits until they fill it in. A bank transfer already sent cannot be taken back.",
         ],
         bullets: [
           "Clients are responsible for lawful briefs, accurate requirements and a valid payment method.",
@@ -95,8 +96,9 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Payment: the quoted amount and currency are fixed by the server and paid through the hosted payment page. Closing or returning from the payment page is not proof of payment.",
           "Validation: delivered work is reviewed against the agreed success criteria. The client can request revisions before accepting delivery.",
-          "Transfer: accepting completed work queues the agreed net amount for each eligible developer’s connected payout account. Incomplete onboarding can block a transfer. Credit to a payment account balance does not establish that a bank payout has occurred.",
+          "Transfer: accepting completed work queues the agreed net amount for each eligible developer’s connected payout account or, failing that, for a bank transfer to the account the worker has declared. Incomplete onboarding can block a transfer. Credit to a payment account balance does not establish that a bank payout has occurred.",
           "Review: charge disputes or externally initiated partial refunds pause further work and transfers for review. Acceptance is not automatic after a time window.",
+          "Dispute: if the client refuses or contests delivered work, their payment stays held by the operator. The TaskMatch team reviews the mission, the result and both parties' explanations, then decides either to accept the delivery on the client's behalf, which opens the payout to the worker, or to refund the client. Either party can request this intervention from the Contact page.",
         ],
         closing: [
           "Administrators can request a full refund of the remaining payment balance. Existing transfers must be reconciled or reversed first; the refund is shown as complete only after confirmation by the payment provider.",
@@ -149,7 +151,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Conditions générales d’utilisation",
     summary:
       "Les conditions qui régissent l’accès à TaskMatch.ai et son utilisation — qui peut contracter, comment fonctionne la place de marché, paiements et transferts, propriété des livrables, responsabilité et droit applicable.",
-    updatedAt: "Dernière mise à jour : 3 décembre 2026",
+    updatedAt: "Dernière mise à jour : 11 décembre 2026",
     operatedBy: "L’exploitant de TaskMatch, votre cocontractant et l’entité qui encaisse les paiements et émet les factures est",
     sections: {
       acceptance: {
@@ -186,7 +188,8 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "TaskMatch fixe le prix d’une tâche et le présente avant tout démarrage. Les frais de plateforme sont ceux publiés sur la page Tarifs au moment de la commande. Les prix s’entendent hors taxes, la TVA étant ajoutée le cas échéant.",
           "Les pages de paiement et de versement sont hébergées par un prestataire externe. Son identité, ses conditions et sa politique de confidentialité y sont affichées ; vous pouvez demander ses coordonnées actuelles à l’éditeur avant de poursuivre.",
-          "Les nouvelles missions sont payées via la page de paiement hébergée avant exécution. Les développeurs éligibles reçoivent des transferts aux intervenants après acceptation du client. Le prestataire de paiement gère séparément les versements bancaires ; les anciens règlements manuels restent identifiés.",
+          "Les nouvelles missions sont payées via la page de paiement hébergée avant exécution. Les développeurs éligibles reçoivent des transferts aux intervenants après acceptation du client. Pour les comptes de paiement connectés, le prestataire de paiement gère séparément les versements bancaires ; les anciens règlements manuels restent identifiés.",
+          "Pour les missions confiées à des intervenants, l’exploitant encaisse le paiement du client et le conserve jusqu’à l’acceptation du travail. Il verse ensuite à l’intervenant le montant net convenu : par transfert sur son compte de paiement connecté lorsqu’il en a un, sinon par virement bancaire sur le compte que l’intervenant a déclaré dans son espace. Un intervenant peut accepter une mission avant d’avoir déclaré ce compte ; le versement attend alors qu’il le renseigne. Un virement déjà émis ne peut pas être repris.",
         ],
         bullets: [
           "Le client répond de la licéité de ses briefs, de l’exactitude de ses exigences et de la validité de son moyen de paiement.",
@@ -203,8 +206,9 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Paiement : le montant et la devise du devis sont fixés par le serveur et réglés sur la page la page de paiement hébergée. Fermer cette page ou en revenir ne prouve pas le paiement.",
           "Validation : le travail livré est examiné selon les critères convenus. Le client peut demander des modifications avant d’accepter la livraison.",
-          "Transfert : l’acceptation du travail terminé déclenche la mise en file du montant net convenu pour le compte de paiement connecté de chaque développeur éligible. Une inscription incomplète peut bloquer un transfert. Le crédit d’un solde du compte de paiement ne confirme pas un versement bancaire.",
+          "Transfert : l’acceptation du travail terminé déclenche la mise en file du montant net convenu pour le compte de paiement connecté de chaque développeur éligible ou, à défaut, pour un virement sur le compte bancaire déclaré par l’intervenant. Une inscription incomplète peut bloquer un transfert. Le crédit d’un solde du compte de paiement ne confirme pas un versement bancaire.",
           "Examen : les contestations de paiement ou remboursements partiels initiés ailleurs suspendent la suite du travail et les transferts pour examen. L’acceptation n’est pas automatique après un délai.",
+          "Litige : si le client refuse ou conteste un travail livré, son paiement reste conservé par l’exploitant. L’équipe TaskMatch examine la mission, le résultat et les explications des deux parties, puis décide soit d’accepter la livraison à la place du client, ce qui ouvre le versement à l’intervenant, soit de rembourser le client. Chaque partie peut demander cette intervention depuis la page Contact.",
         ],
         closing: [
           "Les administrateurs peuvent demander le remboursement intégral du solde restant. Les transferts existants doivent d’abord être rapprochés ou annulés ; le remboursement n’est indiqué comme terminé qu’après confirmation du prestataire de paiement.",
@@ -257,7 +261,7 @@ const COPY: Record<Locale, Copy> = {
     title: "Términos del servicio",
     summary:
       "Los términos que rigen el acceso y el uso de TaskMatch.ai — quién puede contratar, cómo funciona el mercado, pagos y transferencias, propiedad de los entregables, responsabilidad y ley aplicable.",
-    updatedAt: "Última actualización: 3 de diciembre de 2026",
+    updatedAt: "Última actualización: 11 de diciembre de 2026",
     operatedBy: "La entidad que opera TaskMatch, contrata con usted, cobra los pagos y emite las facturas es",
     sections: {
       acceptance: {
@@ -294,7 +298,8 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "TaskMatch fija el precio de una tarea y lo presenta antes de que empiece el trabajo. Las comisiones son las publicadas en la página de precios en el momento del pedido. Los precios no incluyen IVA, que se añade cuando corresponde.",
           "Las páginas de pago y cobro las aloja un proveedor externo. Su identidad, condiciones y política de privacidad se muestran en esos flujos; puedes solicitar sus datos actuales al editor antes de continuar.",
-          "Los trabajos nuevos se pagan con la página de pago alojada antes de ejecutarse. Los desarrolladores elegibles reciben transferencias a trabajadores tras la aceptación del cliente. El proveedor de pagos gestiona los pagos bancarios por separado; los registros manuales existentes siguen identificados.",
+          "Los trabajos nuevos se pagan con la página de pago alojada antes de ejecutarse. Los desarrolladores elegibles reciben transferencias a trabajadores tras la aceptación del cliente. En las cuentas de cobros conectadas, el proveedor de pagos gestiona los pagos bancarios por separado; los registros manuales existentes siguen identificados.",
+          "En las misiones confiadas a trabajadores, el operador cobra el pago del cliente y lo conserva hasta la aceptación del trabajo. Después abona al trabajador el importe neto acordado: mediante transferencia a su cuenta de cobros conectada cuando la tiene o, en su defecto, mediante transferencia bancaria a la cuenta que el trabajador ha declarado en su espacio. Un trabajador puede aceptar una misión antes de declarar esa cuenta; el pago espera entonces a que la indique. Una transferencia bancaria ya emitida no puede recuperarse.",
         ],
         bullets: [
           "El cliente responde de la licitud de sus briefs, de la exactitud de sus requisitos y de la validez de su medio de pago.",
@@ -311,8 +316,9 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Pago: el servidor fija el importe y la moneda del presupuesto, que se paga en la página de pago alojada. Cerrar esa página o volver desde ella no demuestra que se haya pagado.",
           "Validación: el trabajo entregado se revisa según los criterios acordados. El cliente puede pedir cambios antes de aceptar la entrega.",
-          "Transferencia: aceptar el trabajo completado pone en cola el importe neto acordado para la cuenta de cobros conectada de cada desarrollador elegible. Un registro incompleto puede bloquearla. Abonar un saldo de la cuenta de pago no confirma un pago bancario.",
+          "Transferencia: aceptar el trabajo completado pone en cola el importe neto acordado para la cuenta de cobros conectada de cada desarrollador elegible o, en su defecto, para una transferencia bancaria a la cuenta declarada por el trabajador. Un registro incompleto puede bloquearla. Abonar un saldo de la cuenta de pago no confirma un pago bancario.",
           "Revisión: las disputas de cargos o los reembolsos parciales iniciados externamente suspenden nuevos trabajos y transferencias para su revisión. La aceptación no se produce automáticamente al vencer un plazo.",
+          "Litigio: si el cliente rechaza o impugna un trabajo entregado, su pago sigue retenido por el operador. El equipo de TaskMatch examina la misión, el resultado y las explicaciones de ambas partes, y decide o bien aceptar la entrega en nombre del cliente, lo que habilita el pago al trabajador, o bien reembolsar al cliente. Cualquiera de las partes puede solicitar esta intervención desde la página Contacto.",
         ],
         closing: [
           "Los administradores pueden solicitar el reembolso íntegro del saldo restante. Las transferencias existentes deben conciliarse o revertirse primero; el reembolso solo se muestra completado tras la confirmación del proveedor de pagos.",
@@ -365,7 +371,7 @@ const COPY: Record<Locale, Copy> = {
     title: "服务条款",
     summary:
       "规范 TaskMatch.ai 访问与使用的条款——谁可以订立合同、市场如何运作、付款与转账、交付物归属、责任范围以及适用法律。",
-    updatedAt: "最后更新：2026 年 12 月 3 日",
+    updatedAt: "最后更新：2026 年 12 月 11 日",
     operatedBy: "运营 TaskMatch、与您订立合同、收取款项并开具发票的主体为",
     sections: {
       acceptance: {
@@ -397,7 +403,8 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "TaskMatch 设定子任务价格，并在任何工作开始前予以呈现。平台费用以下单时定价页面公布的标准为准。价格不含增值税，适用时另行加收。",
           "付款和收款页面由外部支付服务商托管，其身份、条款和隐私声明会在页面上显示。继续操作前，你可以向平台运营方索取该服务商的当前信息。",
-          "新工作在执行前通过托管付款页面付款。客户验收后，符合条件的开发者通过 获得转账。银行付款由支付服务商单独管理；现有人工结算记录仍明确标识。",
+          "新工作在执行前通过托管付款页面付款。客户验收后，符合条件的开发者通过 获得转账。对于关联收款账户，银行付款由支付服务商单独管理；现有人工结算记录仍明确标识。",
+          "对于交由工作人员执行的任务，运营方收取客户的付款并保管至工作被验收。随后，运营方向工作人员支付约定的净额：如其拥有关联收款账户，则转账至该账户；否则通过银行转账支付至工作人员在其个人空间中申报的账户。工作人员可以在申报该账户之前接受任务；此时付款将等待其填写账户。已发出的银行转账无法撤回。",
         ],
         bullets: [
           "客户对其需求说明的合法性、要求的准确性以及支付方式的有效性负责。",
@@ -414,8 +421,9 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "付款：报价金额和币种由服务器确定，并在托管付款页面页面支付。关闭支付页面或从该页面返回不代表付款成功。",
           "验证：按约定的验收标准审核交付内容。客户可以在验收前要求修改。",
-          "转账：验收已完成工作后，将为每位符合条件的开发者创建约定净额的 关联收款账户转账任务。开户未完成可能阻止转账。金额计入支付账户余额不代表银行已收到款项。",
+          "转账：验收已完成工作后，将为每位符合条件的开发者创建约定净额的 关联收款账户转账任务；没有关联收款账户的，则改为向工作人员申报的银行账户进行银行转账。开户未完成可能阻止转账。金额计入支付账户余额不代表银行已收到款项。",
           "审核：支付争议或外部发起的部分退款会暂停后续工作和转账，等待审核。工作不会因审核期限届满而自动验收。",
+          "争议：如果客户拒绝已交付的工作或对其提出异议，其付款仍由运营方保管。TaskMatch 团队会审查任务、成果以及双方的说明，然后决定代客户验收交付（从而向工作人员开放付款），或向客户退款。任何一方均可通过“联系我们”页面申请该介入。",
         ],
         closing: [
           "管理员可以申请退还剩余的全部可退款金额。已有转账必须先完成核对或撤销，只有支付服务商确认后才显示退款完成。",
@@ -464,7 +472,7 @@ const COPY: Record<Locale, Copy> = {
     eyebrow: "Legal / Termos",
     title: "Termos de Serviço",
     summary: "Os termos que regem o acesso e a utilização do TaskMatch.ai — quem pode contratar, como funciona a plataforma, pagamentos e transferências, titularidade das entregas, responsabilidade e lei aplicável.",
-    updatedAt: "Última atualização: 3 de dezembro de 2026",
+    updatedAt: "Última atualização: 11 de dezembro de 2026",
     operatedBy: "A entidade que opera o TaskMatch, celebra o contrato com você, recebe os pagamentos e emite as faturas é",
     sections: {
       acceptance: {
@@ -501,7 +509,8 @@ const COPY: Record<Locale, Copy> = {
         paragraphs: [
           "O TaskMatch define o preço de uma tarefa e apresenta-o antes do início do trabalho. As taxas da plataforma são as publicadas na página de preços no momento do pedido. Os preços não incluem IVA, que é acrescentado quando aplicável.",
           "As páginas de pagamento e de recebimento são hospedadas por um fornecedor externo de pagamento. A sua identidade, os seus termos e os avisos de privacidade são apresentados nesses percursos hospedados; pode pedir ao editor os dados do fornecedor atual antes de prosseguir.",
-          "As novas missões são pagas através da página de pagamento hospedada antes da execução. Os desenvolvedores elegíveis recebem transferências de pagamento após a aceitação do cliente. O fornecedor de pagamento gerencia separadamente os pagamentos para contas bancárias; os registros de pagamentos manuais existentes continuam identificados de forma explícita."
+          "As novas missões são pagas através da página de pagamento hospedada antes da execução. Os desenvolvedores elegíveis recebem transferências de pagamento após a aceitação do cliente. Para as contas de recebimento associadas, o fornecedor de pagamento gerencia separadamente os pagamentos para contas bancárias; os registros de pagamentos manuais existentes continuam identificados de forma explícita.",
+          "Nas missões confiadas a profissionais, o operador recebe o pagamento do cliente e o conserva até a aceitação do trabalho. Em seguida, paga ao profissional o montante líquido acordado: por transferência para a sua conta de recebimento associada, quando a tiver, ou, caso contrário, por transferência bancária para a conta que o profissional declarou no seu espaço. Um profissional pode aceitar uma missão antes de declarar essa conta; nesse caso, o pagamento aguarda até que ele a preencha. Uma transferência bancária já emitida não pode ser revertida."
         ],
         bullets: [
           "Os clientes são responsáveis pela legalidade dos pedidos, pela exatidão dos requisitos e por um meio de pagamento válido.",
@@ -518,8 +527,9 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Pagamento: o montante e a moeda do orçamento são definidos pelo servidor e pagos através da página de pagamento hospedada. Fechar a página ou voltar do processo de pagamento não constitui prova de pagamento.",
           "Validação: o trabalho entregue é revisto face aos critérios de sucesso acordados. O cliente pode pedir correções antes de aceitar a entrega.",
-          "Transferência: a aceitação do trabalho concluído coloca em fila o montante líquido acordado para a conta de recebimento associada de cada desenvolvedor elegível. Um registro incompleto pode bloquear a transferência. O crédito no saldo de uma conta de pagamento não prova que tenha ocorrido um pagamento para a conta bancária.",
-          "Revisão: as contestações de cobrança ou os reembolsos parciais iniciados externamente suspendem o trabalho e as transferências seguintes para revisão. A aceitação não é automática após um determinado prazo."
+          "Transferência: a aceitação do trabalho concluído coloca em fila o montante líquido acordado para a conta de recebimento associada de cada desenvolvedor elegível ou, na falta dela, para uma transferência bancária para a conta declarada pelo profissional. Um registro incompleto pode bloquear a transferência. O crédito no saldo de uma conta de pagamento não prova que tenha ocorrido um pagamento para a conta bancária.",
+          "Revisão: as contestações de cobrança ou os reembolsos parciais iniciados externamente suspendem o trabalho e as transferências seguintes para revisão. A aceitação não é automática após um determinado prazo.",
+          "Litígio: se o cliente recusar ou contestar um trabalho entregue, o seu pagamento continua retido pelo operador. A equipe TaskMatch analisa a missão, o resultado e as explicações das duas partes e decide aceitar a entrega em nome do cliente, o que libera o pagamento ao profissional, ou reembolsar o cliente. Qualquer uma das partes pode pedir esta intervenção na página Contato."
         ],
         closing: [
           "Os administradores podem pedir um reembolso integral do saldo de pagamento remanescente. As transferências existentes têm de ser primeiro conciliadas ou revertidas; o reembolso só é apresentado como concluído após confirmação do fornecedor de pagamento.",

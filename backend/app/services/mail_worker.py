@@ -79,6 +79,10 @@ def build_message(kind: str, payload: dict, sender: str, identifier: str) -> Ema
         from app.services.auto_review import render_worker_mail
         render_worker_mail(message, payload)
         message["Reply-To"] = _address(settings.CONTACT_TO)
+    elif kind == "worker_payout":
+        from app.services.bank_payouts import render_mail
+        render_mail(message, payload)
+        message["Reply-To"] = _address(settings.CONTACT_TO)
     elif kind == "outreach":
         message["To"] = _address(payload["email"])
         message["Subject"] = payload["subject"]

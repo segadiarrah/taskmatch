@@ -17,6 +17,7 @@ from app.middleware.audit import log_audit
 from app.models.agent import Agent, AgentStatus
 from app.models.assignment import Assignment, AssignmentStatus
 from app.models.bid import Bid
+from app.models.billing import PayoutDetails
 from app.models.job import Job
 from app.models.payment import PaymentRecord
 from app.models.review import ValidationReview
@@ -326,11 +327,14 @@ async def admin_list_payments(
             PaymentRecord.currency, PaymentRecord.payment_status.label("status"),
             PaymentRecord.provider, PaymentRecord.provider_ref, PaymentRecord.created_at,
             PaymentRecord.funding_id, PaymentRecord.transfer_id, PaymentRecord.payout_error,
+            # Whether the operator already knows which bank account to pay; never the account itself.
+            PayoutDetails.user_id.is_not(None).label("payee_bank_details"),
         )
         .join(Job, Job.id == PaymentRecord.job_id)
         .outerjoin(Task, Task.id == PaymentRecord.task_id)
         .join(client, client.id == PaymentRecord.client_user_id)
         .outerjoin(developer, developer.id == PaymentRecord.developer_user_id)
+        .outerjoin(PayoutDetails, PayoutDetails.user_id == PaymentRecord.developer_user_id)
         .order_by(PaymentRecord.created_at.desc()).offset(skip).limit(limit)
     )).mappings().all()
     return [
