@@ -801,9 +801,9 @@ const workerEn = {
     "To be paid, you also need a payout account. Setting it up takes you to the secure page of our payment provider.",
   payoutsLater: "Nothing is wrong on your side: payouts open later, for every worker at once.",
   bankIntro:
-    "TaskMatch collects the client’s payment and keeps it until the mission is accepted. We then pay your share by bank transfer to the account below. You can accept missions right away and fill this in later.",
+    "TaskMatch collects the client’s payment and keeps it until the mission is accepted. We then pay your share to the account below: bank transfer (SEPA included) or mobile money. You can accept missions right away and fill this in later.",
   bankWaiting:
-    "A payment is waiting for you. Tell us which account to pay: the transfer leaves as soon as it is saved.",
+    "A payment is waiting for you. Tell us which account to pay: the payment leaves as soon as it is saved.",
   bankHolder:
     "Account holder",
   bankIban:
@@ -811,9 +811,9 @@ const workerEn = {
   bankBic:
     "BIC (optional)",
   bankSave:
-    "Save my bank details",
+    "Save my payout details",
   bankSaved:
-    "Your bank details are saved.",
+    "Your payout details are saved.",
   bankCurrent:
     "Account on file:",
   bankReplace:
@@ -821,7 +821,7 @@ const workerEn = {
   bankRemove:
     "Delete these details",
   bankRemoved:
-    "Your bank details were deleted.",
+    "Your payout details were deleted.",
   overruleNote:
     "The client refused this delivery for the last time and the mission is closed. The client’s payment is still held by TaskMatch. If the delivery matches what was asked, you can decide for the worker.",
   overrule:
@@ -839,13 +839,33 @@ const workerEn = {
   bankInvalid_bic:
     "This BIC is not valid. Leave the field empty if you do not know it.",
   bankPrivacy:
-    "Your IBAN is stored encrypted and is used only to pay you.",
+    "Your IBAN or wallet number is stored encrypted and is used only to pay you.",
+  payoutMethod:
+    "How to pay you",
+  payoutMethodBank:
+    "Bank transfer (IBAN, SEPA)",
+  payoutMethodMobile:
+    "Mobile money (Orange Money, Wave…)",
+  walletService:
+    "Mobile money service",
+  walletOther:
+    "Another service",
+  walletName:
+    "Name of the service",
+  walletNumber:
+    "Wallet phone number, with country code",
+  bankInvalid_number:
+    "This phone number is not valid. Type 8 to 15 digits, with the country code (for example +223 …).",
+  bankInvalid_wallet:
+    "Give the name of your mobile money service.",
+  bankInvalid_method:
+    "Choose bank transfer or mobile money.",
   stripeOption:
     "Prefer automatic payouts? You can also open a payout account with our payment provider.",
   transferPreparing:
-    "Accepted by the client: your bank transfer is being prepared.",
+    "Accepted by the client: your payment is being prepared.",
   paidByTransfer:
-    "Paid by bank transfer",
+    "Paid by TaskMatch",
   transferReference:
     "Reference",
   disputeNote:
@@ -944,9 +964,9 @@ const workerFr: WorkerCopy = {
   payoutsLater:
     "Rien n’est en cause de votre côté : les versements ouvriront plus tard, pour tous les intervenants en même temps.",
   bankIntro:
-    "TaskMatch encaisse le paiement du client et le conserve jusqu’à l’acceptation de la mission. Nous vous versons ensuite votre part par virement, sur le compte indiqué ci-dessous. Vous pouvez accepter des missions dès maintenant et renseigner ce compte plus tard.",
+    "TaskMatch encaisse le paiement du client et le conserve jusqu’à l’acceptation de la mission. Nous vous versons ensuite votre part sur le compte indiqué ci-dessous : virement bancaire (SEPA compris) ou mobile money. Vous pouvez accepter des missions dès maintenant et renseigner ce compte plus tard.",
   bankWaiting:
-    "Un paiement vous attend. Indiquez le compte à créditer : le virement part dès qu’il est enregistré.",
+    "Un paiement vous attend. Indiquez le compte à créditer : le paiement part dès qu’il est enregistré.",
   bankHolder:
     "Titulaire du compte",
   bankIban:
@@ -954,9 +974,9 @@ const workerFr: WorkerCopy = {
   bankBic:
     "BIC (facultatif)",
   bankSave:
-    "Enregistrer mes coordonnées bancaires",
+    "Enregistrer mes coordonnées de versement",
   bankSaved:
-    "Vos coordonnées bancaires sont enregistrées.",
+    "Vos coordonnées de versement sont enregistrées.",
   bankCurrent:
     "Compte enregistré :",
   bankReplace:
@@ -964,7 +984,7 @@ const workerFr: WorkerCopy = {
   bankRemove:
     "Supprimer ces coordonnées",
   bankRemoved:
-    "Vos coordonnées bancaires ont été supprimées.",
+    "Vos coordonnées de versement ont été supprimées.",
   overruleNote:
     "Le client a refusé cette livraison pour la dernière fois et la mission est fermée. Son paiement est toujours conservé par TaskMatch. Si la livraison correspond à la demande, vous pouvez donner raison à l’intervenant.",
   overrule:
@@ -982,13 +1002,33 @@ const workerFr: WorkerCopy = {
   bankInvalid_bic:
     "Ce BIC n’est pas valide. Laissez le champ vide si vous ne le connaissez pas.",
   bankPrivacy:
-    "Votre IBAN est conservé chiffré et sert uniquement à vous payer.",
+    "Votre IBAN ou votre numéro de portefeuille est conservé chiffré et sert uniquement à vous payer.",
+  payoutMethod:
+    "Comment vous payer",
+  payoutMethodBank:
+    "Virement bancaire (IBAN, SEPA)",
+  payoutMethodMobile:
+    "Mobile money (Orange Money, Wave…)",
+  walletService:
+    "Service de mobile money",
+  walletOther:
+    "Un autre service",
+  walletName:
+    "Nom du service",
+  walletNumber:
+    "Numéro du portefeuille, avec l’indicatif du pays",
+  bankInvalid_number:
+    "Ce numéro n’est pas valide. Saisissez 8 à 15 chiffres, avec l’indicatif du pays (par exemple +223 …).",
+  bankInvalid_wallet:
+    "Indiquez le nom de votre service de mobile money.",
+  bankInvalid_method:
+    "Choisissez virement bancaire ou mobile money.",
   stripeOption:
     "Vous préférez un versement automatique ? Vous pouvez aussi ouvrir un compte de versement chez notre prestataire de paiement.",
   transferPreparing:
-    "Acceptée par le client : votre virement est en préparation.",
+    "Acceptée par le client : votre versement est en préparation.",
   paidByTransfer:
-    "Versé par virement",
+    "Versé par TaskMatch",
   transferReference:
     "Référence",
   disputeNote:
@@ -1084,9 +1124,9 @@ const workerEs: WorkerCopy = {
     "Para cobrar, también necesitas una cuenta de cobro. Se configura en la página segura de nuestro proveedor de pagos.",
   payoutsLater: "No hay ningún problema por tu parte: los cobros se abrirán más adelante, para todos a la vez.",
   bankIntro:
-    "TaskMatch cobra el pago del cliente y lo conserva hasta que se acepta la misión. Después te abonamos tu parte por transferencia bancaria, en la cuenta indicada abajo. Puedes aceptar misiones desde ahora y rellenar esto más tarde.",
+    "TaskMatch cobra el pago del cliente y lo conserva hasta que se acepta la misión. Después te abonamos tu parte en la cuenta indicada abajo: transferencia bancaria (SEPA incluida) o dinero móvil. Puedes aceptar misiones desde ahora y rellenar esto más tarde.",
   bankWaiting:
-    "Tienes un pago esperando. Indícanos la cuenta donde abonarlo: la transferencia sale en cuanto se guarde.",
+    "Tienes un pago esperando. Indícanos la cuenta donde abonarlo: el pago sale en cuanto se guarde.",
   bankHolder:
     "Titular de la cuenta",
   bankIban:
@@ -1094,9 +1134,9 @@ const workerEs: WorkerCopy = {
   bankBic:
     "BIC (opcional)",
   bankSave:
-    "Guardar mis datos bancarios",
+    "Guardar mis datos de cobro",
   bankSaved:
-    "Tus datos bancarios se han guardado.",
+    "Tus datos de cobro se han guardado.",
   bankCurrent:
     "Cuenta registrada:",
   bankReplace:
@@ -1104,7 +1144,7 @@ const workerEs: WorkerCopy = {
   bankRemove:
     "Eliminar estos datos",
   bankRemoved:
-    "Tus datos bancarios se han eliminado.",
+    "Tus datos de cobro se han eliminado.",
   overruleNote:
     "El cliente ha rechazado esta entrega por última vez y la misión está cerrada. TaskMatch sigue conservando su pago. Si la entrega corresponde a lo pedido, puedes dar la razón al trabajador.",
   overrule:
@@ -1122,13 +1162,33 @@ const workerEs: WorkerCopy = {
   bankInvalid_bic:
     "Este BIC no es válido. Deja el campo vacío si no lo conoces.",
   bankPrivacy:
-    "Tu IBAN se guarda cifrado y solo se usa para pagarte.",
+    "Tu IBAN o el número de tu monedero se guarda cifrado y solo se usa para pagarte.",
+  payoutMethod:
+    "Cómo pagarte",
+  payoutMethodBank:
+    "Transferencia bancaria (IBAN, SEPA)",
+  payoutMethodMobile:
+    "Dinero móvil (Orange Money, Wave…)",
+  walletService:
+    "Servicio de dinero móvil",
+  walletOther:
+    "Otro servicio",
+  walletName:
+    "Nombre del servicio",
+  walletNumber:
+    "Número del monedero, con el prefijo del país",
+  bankInvalid_number:
+    "Este número no es válido. Escribe de 8 a 15 cifras, con el prefijo del país (por ejemplo +223 …).",
+  bankInvalid_wallet:
+    "Indica el nombre de tu servicio de dinero móvil.",
+  bankInvalid_method:
+    "Elige transferencia bancaria o dinero móvil.",
   stripeOption:
     "¿Prefieres un cobro automático? También puedes abrir una cuenta de cobro con nuestro proveedor de pagos.",
   transferPreparing:
-    "Aceptada por el cliente: tu transferencia está en preparación.",
+    "Aceptada por el cliente: tu pago está en preparación.",
   paidByTransfer:
-    "Pagado por transferencia",
+    "Pagado por TaskMatch",
   transferReference:
     "Referencia",
   disputeNote:
@@ -1224,9 +1284,9 @@ const workerPt: WorkerCopy = {
     "Para receber, precisa também de uma conta de recebimento. A configuração é feita na página segura do nosso prestador de pagamentos.",
   payoutsLater: "Não há nenhum problema do seu lado: os recebimentos abrem mais tarde, para todos ao mesmo tempo.",
   bankIntro:
-    "A TaskMatch recebe o pagamento do cliente e o guarda até a missão ser aceita. Depois pagamos a sua parte por transferência bancária, na conta indicada abaixo. Você pode aceitar missões desde já e preencher isto mais tarde.",
+    "A TaskMatch recebe o pagamento do cliente e o guarda até a missão ser aceita. Depois pagamos a sua parte na conta indicada abaixo: transferência bancária (SEPA incluída) ou dinheiro móvel. Você pode aceitar missões desde já e preencher isto mais tarde.",
   bankWaiting:
-    "Há um pagamento à sua espera. Indique a conta a creditar: a transferência sai assim que for salva.",
+    "Há um pagamento à sua espera. Indique a conta a creditar: o pagamento sai assim que for salva.",
   bankHolder:
     "Titular da conta",
   bankIban:
@@ -1234,9 +1294,9 @@ const workerPt: WorkerCopy = {
   bankBic:
     "BIC (opcional)",
   bankSave:
-    "Salvar meus dados bancários",
+    "Salvar meus dados de recebimento",
   bankSaved:
-    "Seus dados bancários foram salvos.",
+    "Seus dados de recebimento foram salvos.",
   bankCurrent:
     "Conta registrada:",
   bankReplace:
@@ -1244,7 +1304,7 @@ const workerPt: WorkerCopy = {
   bankRemove:
     "Excluir estes dados",
   bankRemoved:
-    "Seus dados bancários foram excluídos.",
+    "Seus dados de recebimento foram excluídos.",
   overruleNote:
     "O cliente recusou esta entrega pela última vez e a missão está encerrada. O pagamento dele continua retido pela TaskMatch. Se a entrega corresponde ao pedido, você pode dar razão ao profissional.",
   overrule:
@@ -1262,13 +1322,33 @@ const workerPt: WorkerCopy = {
   bankInvalid_bic:
     "Este BIC não é válido. Deixe o campo vazio se não o souber.",
   bankPrivacy:
-    "Seu IBAN é guardado criptografado e serve apenas para pagar você.",
+    "Seu IBAN ou o número da sua carteira é guardado criptografado e serve apenas para pagar você.",
+  payoutMethod:
+    "Como pagar você",
+  payoutMethodBank:
+    "Transferência bancária (IBAN, SEPA)",
+  payoutMethodMobile:
+    "Dinheiro móvel (Orange Money, Wave…)",
+  walletService:
+    "Serviço de dinheiro móvel",
+  walletOther:
+    "Outro serviço",
+  walletName:
+    "Nome do serviço",
+  walletNumber:
+    "Número da carteira, com o código do país",
+  bankInvalid_number:
+    "Este número não é válido. Digite de 8 a 15 algarismos, com o código do país (por exemplo +223 …).",
+  bankInvalid_wallet:
+    "Indique o nome do seu serviço de dinheiro móvel.",
+  bankInvalid_method:
+    "Escolha transferência bancária ou dinheiro móvel.",
   stripeOption:
     "Prefere um recebimento automático? Você também pode abrir uma conta de recebimento com nosso provedor de pagamentos.",
   transferPreparing:
-    "Aceita pelo cliente: sua transferência está em preparação.",
+    "Aceita pelo cliente: o seu pagamento está sendo preparado.",
   paidByTransfer:
-    "Pago por transferência",
+    "Pago pela TaskMatch",
   transferReference:
     "Referência",
   disputeNote:
@@ -1362,9 +1442,9 @@ const workerZh: WorkerCopy = {
   payoutsIntro: "要收到报酬，您还需要一个收款账户。设置将在我们支付服务商的安全页面上完成。",
   payoutsLater: "这不是您这边的问题：收款功能稍后会为所有工作人员统一开放。",
   bankIntro:
-    "TaskMatch 收取客户的付款并保管至任务被验收。之后我们通过银行转账把您的报酬支付到下方填写的账户。您现在就可以接受任务，稍后再填写账户。",
+    "TaskMatch 收取客户的付款并保管至任务被验收。之后我们把您的报酬支付到下方填写的账户：银行转账（含 SEPA）或移动钱包。您现在就可以接受任务，稍后再填写账户。",
   bankWaiting:
-    "有一笔款项正在等待支付给您。请填写收款账户：保存后我们立即转账。",
+    "有一笔款项正在等待支付给您。请填写收款账户：保存后我们立即付款。",
   bankHolder:
     "账户持有人",
   bankIban:
@@ -1372,9 +1452,9 @@ const workerZh: WorkerCopy = {
   bankBic:
     "BIC（选填）",
   bankSave:
-    "保存我的银行信息",
+    "保存我的收款信息",
   bankSaved:
-    "您的银行信息已保存。",
+    "您的收款信息已保存。",
   bankCurrent:
     "已登记的账户：",
   bankReplace:
@@ -1382,7 +1462,7 @@ const workerZh: WorkerCopy = {
   bankRemove:
     "删除这些信息",
   bankRemoved:
-    "您的银行信息已删除。",
+    "您的收款信息已删除。",
   overruleNote:
     "客户已最后一次拒绝此交付，任务已关闭。客户的付款仍由 TaskMatch 保管。如果交付符合要求，您可以裁定支持工作人员。",
   overrule:
@@ -1400,13 +1480,33 @@ const workerZh: WorkerCopy = {
   bankInvalid_bic:
     "此 BIC 无效。如果不清楚，请留空。",
   bankPrivacy:
-    "您的 IBAN 以加密方式保存，仅用于向您付款。",
+    "您的 IBAN 或钱包号码以加密方式保存，仅用于向您付款。",
+  payoutMethod:
+    "收款方式",
+  payoutMethodBank:
+    "银行转账（IBAN、SEPA）",
+  payoutMethodMobile:
+    "移动钱包（Orange Money、Wave 等）",
+  walletService:
+    "移动钱包服务",
+  walletOther:
+    "其他服务",
+  walletName:
+    "服务名称",
+  walletNumber:
+    "钱包手机号码（含国家区号）",
+  bankInvalid_number:
+    "此号码无效。请输入 8 至 15 位数字，并包含国家区号（例如 +223 …）。",
+  bankInvalid_wallet:
+    "请填写您的移动钱包服务名称。",
+  bankInvalid_method:
+    "请选择银行转账或移动钱包。",
   stripeOption:
     "更希望自动收款？您也可以在我们的支付服务商处开设收款账户。",
   transferPreparing:
-    "客户已验收：您的转账正在准备中。",
+    "客户已验收：正在为您准备付款。",
   paidByTransfer:
-    "已通过银行转账支付",
+    "TaskMatch 已支付",
   transferReference:
     "参考号",
   disputeNote:

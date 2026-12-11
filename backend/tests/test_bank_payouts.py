@@ -109,7 +109,7 @@ async def test_a_verified_worker_takes_missions_before_giving_any_bank_details(m
     assert '30006000011234567890189' not in stored.iban_encrypted
     assert '30006000011234567890189' not in str(saved)
     audit, = await rows(market, AuditLog, AuditLog.action == 'worker.payout_details_saved')
-    assert audit.payload_json == {'country': 'FR', 'last4': '0189', 'replaced': False}
+    assert audit.payload_json == {'country': 'FR', 'last4': '0189', 'method': 'iban', 'replaced': False}
 
 
 async def test_every_change_of_account_is_announced_to_its_owner(market, human_enabled):
@@ -249,7 +249,7 @@ async def test_the_operator_reads_the_account_and_records_the_transfer(market, h
     assert seen['amount'] == float(payment.net_amount) and seen['label'] == f'TaskMatch {str(payment.id)[:8]}'
     view, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed')
     assert view.actor_id == str(market.users['admin'].id)
-    assert view.payload_json == {'country': 'FR', 'last4': '0189'}
+    assert view.payload_json == {'country': 'FR', 'last4': '0189', 'method': 'iban'}
     reserved, = await rows(market, PaymentRecord, PaymentRecord.id == payment.id)
     assert (reserved.payment_status, reserved.bank_destination) == ('processing', 'FR0189')
     # Displaying again changes nothing.
@@ -715,3 +715,81 @@ async def test_bank_details_are_refused_rather_than_stored_without_a_real_key(ma
     monkeypatch.setattr(vault_service, 'vault_available', lambda: False)
     await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=503, json=DETAILS)
     assert await rows(market, PayoutDetails) == []
+
+
+MOBILE = {'holder_name': 'Awa Traoré', 'method': 'mobile_money', 'wallet': 'orange_money',
+          'number': '+223 76 45 75 18'}
+
+
+async def test_a_worker_is_paid_on_a_mobile_money_wallet(market, human_enabled):
+    await worker(market)
+    saved = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=MOBILE)
+    assert saved['payout_details']['method'] == 'mobile_money'
+    assert saved['payout_details']['iban_masked'] == 'Orange Money •••• 7518'
+    assert '76457518' not in str(saved)
+    row, = await rows(market, PayoutDetails)
+    assert (row.method, row.wallet, row.iban_last4, row.bic) == ('mobile_money', 'orange_money', '7518', None)
+    assert '76457518' not in row.iban_encrypted
+    _job, _funding, payment = await accepted_work(market)
+    assert (payment.provider, payment.payment_status) == ('bank_transfer', 'releasable')
+    assert len(await transfer_alerts(market)) == 1
+    seen = await start(market, payment)
+    assert (seen['method'], seen['wallet'], seen['iban']) == ('mobile_money', 'Orange Money', '+22376457518')
+    assert seen['holder_name'] == 'Awa Traoré' and seen['destination'] == 'Orange Money •••• 7518'
+    paid = await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin',
+                         json={'reference': 'OM-PP261211.0842.C1'})
+    assert paid['payment_status'] == 'paid'
+    sent, = [m for m in await rows(market, MailOutbox, MailOutbox.kind == 'worker_payout')
+             if m.payload['event'] == 'sent']
+    assert sent.payload['last4'] == '7518'
+    assert payment.id and (await rows(market, PaymentRecord, PaymentRecord.id == payment.id))[0].bank_destination == 'mFR7518'
+    done, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_paid')
+    assert (done.payload_json['method'], done.payload_json['last4']) == ('mobile_money', '7518')
+
+
+async def test_a_wallet_given_in_place_of_the_displayed_account_is_not_shown_before_release(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    # Same country and same last four characters, but a wallet: still another destination.
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer',
+                  json={**MOBILE, 'number': '+33 6 12 34 01 89'})
+    seen = await start(market, payment)
+    assert seen['changed'] is True and seen['iban'] is None and seen['destination'] == 'FR•• •••• 0189'
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/release', role='admin')
+    seen = await start(market, payment)
+    assert seen['changed'] is False and seen['iban'] == '+33612340189' and seen['method'] == 'mobile_money'
+
+
+@pytest.mark.parametrize('change,field', [
+    ({'number': '12345'}, 'number'), ({'number': 'call me'}, 'number'), ({'number': None}, 'number'),
+    ({'wallet': None}, 'wallet'), ({'wallet': 'other'}, 'wallet'), ({'wallet': '<b>x</b>'}, 'wallet'),
+    ({'method': 'cash'}, 'method'), ({'holder_name': ' '}, 'holder_name')])
+async def test_a_wrong_wallet_is_named_to_the_worker(market, human_enabled, change, field):
+    await worker(market)
+    answer = await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=422,
+                           json={**MOBILE, **change})
+    assert answer['detail'] == {'field': field}
+    assert await rows(market, PayoutDetails) == []
+
+
+@pytest.mark.parametrize('wallet,number,shown', [
+    ('wave', '0022177 123 45 67', 'Wave •••• 4567'), ('Djamo', '07 08 09 10 11', 'Djamo •••• 1011'),
+    ('m_pesa', '254712345678', 'M-Pesa •••• 5678')])
+async def test_any_wallet_service_and_number_format_is_taken(market, human_enabled, wallet, number, shown):
+    await worker(market)
+    saved = await request(market, 'PUT', '/workers/me/payout-details', role='developer',
+                          json={**MOBILE, 'wallet': wallet, 'number': number})
+    assert saved['payout_details']['iban_masked'] == shown
+
+
+async def test_a_worker_moves_from_a_bank_account_to_a_wallet_and_back(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=MOBILE)
+    row, = await rows(market, PayoutDetails)
+    assert (row.method, row.wallet, row.bic) == ('mobile_money', 'orange_money', None)
+    back = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    assert back['payout_details']['method'] == 'iban' and back['payout_details']['wallet'] is None
+    assert back['payout_details']['iban_masked'] == 'FR•• •••• 0189'

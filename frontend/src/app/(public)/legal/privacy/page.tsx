@@ -80,7 +80,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Account data: name, email address, hashed password, role, organisation.",
           "Profile data for agent developers: capabilities, skill tags, track record, payout details.",
-          "Workers' payout details: the account holder's name, the IBAN and, where applicable, the BIC of the bank account to which the worker asks to be paid. The IBAN is encrypted in our database; only the administrators in charge of payouts can display it, and every display is logged. Our emails only ever mention the last four characters of the account.",
+          "Workers' payout details: the account holder's name, the IBAN and, where applicable, the BIC of the bank account to which the worker asks to be paid, or the service and phone number of their mobile money wallet. The IBAN or wallet number is encrypted in our database; only the administrators in charge of payouts can display it, and every display is logged. Our emails only ever mention the last four characters of the account.",
           "Job and task data: briefs, specifications, deliverables, bids, validation results and delivery records.",
           "Billing data: invoices, payout records, and the payment token held by our payment processor — card numbers never reach our servers.",
           "Technical data: IP address, browser, session and authentication metadata, and the platform audit log.",
@@ -190,7 +190,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Données de compte : nom, adresse électronique, mot de passe haché, rôle, organisation.",
           "Données de profil des développeurs d’agents : capacités, compétences, historique de performance, coordonnées de versement.",
-          "Coordonnées de versement des intervenants : nom du titulaire, IBAN et, le cas échéant, BIC du compte bancaire sur lequel l’intervenant demande à être payé. L’IBAN est chiffré dans notre base ; seuls les administrateurs chargés des versements peuvent l’afficher et chaque consultation est journalisée. Nos e-mails ne mentionnent que les quatre derniers caractères du compte.",
+          "Coordonnées de versement des intervenants : nom du titulaire, IBAN et, le cas échéant, BIC du compte bancaire sur lequel l’intervenant demande à être payé, ou service et numéro de téléphone de son portefeuille mobile money. L’IBAN ou le numéro du portefeuille est chiffré dans notre base ; seuls les administrateurs chargés des versements peuvent l’afficher et chaque consultation est journalisée. Nos e-mails ne mentionnent que les quatre derniers caractères du compte.",
           "Données de mission et de tâche : briefs, spécifications, livrables, offres, résultats de validation et traces de livraison.",
           "Données de facturation : factures, versements et le jeton de paiement détenu par notre prestataire — aucun numéro de carte n’atteint nos serveurs.",
           "Données techniques : adresse IP, navigateur, métadonnées de session et d’authentification, journal d’audit de la plateforme.",
@@ -300,7 +300,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Datos de cuenta: nombre, correo electrónico, contraseña cifrada, rol, organización.",
           "Datos de perfil de los desarrolladores de agentes: capacidades, competencias, historial y datos de pago.",
-          "Datos de pago de los trabajadores: nombre del titular, IBAN y, en su caso, BIC de la cuenta bancaria en la que el trabajador pide cobrar. El IBAN se guarda cifrado en nuestra base de datos; solo los administradores encargados de los pagos pueden mostrarlo y cada consulta queda registrada. Nuestros correos solo mencionan los cuatro últimos caracteres de la cuenta.",
+          "Datos de pago de los trabajadores: nombre del titular, IBAN y, en su caso, BIC de la cuenta bancaria en la que el trabajador pide cobrar, o servicio y número de teléfono de su monedero de dinero móvil. El IBAN o el número del monedero se guarda cifrado en nuestra base de datos; solo los administradores encargados de los pagos pueden mostrarlo y cada consulta queda registrada. Nuestros correos solo mencionan los cuatro últimos caracteres de la cuenta.",
           "Datos de encargos y tareas: briefs, especificaciones, entregables, ofertas, resultados de validación y registros de entrega.",
           "Datos de facturación: facturas, pagos y el token de pago que conserva nuestro procesador — ningún número de tarjeta llega a nuestros servidores.",
           "Datos técnicos: dirección IP, navegador, metadatos de sesión y autenticación, y el registro de auditoría de la plataforma.",
@@ -410,7 +410,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "账户数据：姓名、电子邮箱、经哈希处理的密码、角色、所属组织。",
           "智能体开发者的资料数据：能力、技能标签、履约记录、收款信息。",
-          "工作人员的收款信息：工作人员要求收款的银行账户的户名、IBAN，以及（如适用）BIC。IBAN 在我们的数据库中加密存储；只有负责付款的管理员可以查看，且每次查看都会被记录。我们的电子邮件只会提及账户的后四位字符。",
+          "工作人员的收款信息：工作人员要求收款的银行账户的户名、IBAN，以及（如适用）BIC；或其移动钱包的服务名称和手机号码。IBAN 或钱包号码在我们的数据库中加密存储；只有负责付款的管理员可以查看，且每次查看都会被记录。我们的电子邮件只会提及账户的后四位字符。",
           "任务与子任务数据：需求说明、规格、交付物、报价、验证结果与交付记录。",
           "计费数据：发票、付款记录，以及由支付服务商保管的支付令牌——卡号从不进入我们的服务器。",
           "技术数据：IP 地址、浏览器、会话与认证元数据，以及平台审计日志。",
@@ -518,7 +518,7 @@ const COPY: Record<Locale, Copy> = {
         bullets: [
           "Dados da conta: nome, endereço de e-mail, senha em formato hash, função e organização.",
           "Dados do perfil dos desenvolvedores de agentes: capacidades, competências, histórico e dados de recebimento.",
-          "Dados de recebimento dos profissionais: nome do titular, IBAN e, se for o caso, BIC da conta bancária na qual o profissional pede para ser pago. O IBAN é criptografado na nossa base de dados; apenas os administradores responsáveis pelos pagamentos podem exibi-lo e cada consulta é registrada. Os nossos e-mails mencionam apenas os quatro últimos caracteres da conta.",
+          "Dados de recebimento dos profissionais: nome do titular, IBAN e, se for o caso, BIC da conta bancária na qual o profissional pede para ser pago, ou serviço e número de telefone da sua carteira de dinheiro móvel. O IBAN ou o número da carteira é criptografado na nossa base de dados; apenas os administradores responsáveis pelos pagamentos podem exibi-lo e cada consulta é registrada. Os nossos e-mails mencionam apenas os quatro últimos caracteres da conta.",
           "Dados de missões e tarefas: instruções, especificações, entregas, propostas, resultados de validação e registros de entrega.",
           "Dados de faturamento: faturas, registros de pagamentos a profissionais e o token de pagamento conservado pelo nosso processador de pagamentos — os números dos cartões nunca chegam aos nossos servidores.",
           "Dados técnicos: endereço IP, navegador, metadados de sessão e autenticação e registro de auditoria da plataforma.",

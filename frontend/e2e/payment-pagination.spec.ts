@@ -66,9 +66,9 @@ test("the operator pays accepted work by bank transfer and records the reference
 
   await page.goto("/admin/payments");
   // Without an account on file there is nothing to pay yet, and the screen says why.
-  await expect(page.getByText("Waiting for the worker’s bank details", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Pay by transfer" })).toHaveCount(1);
-  await page.getByRole("button", { name: "Pay by transfer" }).click();
+  await expect(page.getByText("Waiting for the worker’s payout details", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay the worker" })).toHaveCount(1);
+  await page.getByRole("button", { name: "Pay the worker" }).click();
   const panel = page.getByTestId("bank-transfer-panel");
   await expect(panel.getByTestId("bank-transfer-iban")).toHaveText("FR7630006000011234567890189");
   expect(started).toEqual(["POST"]);
@@ -91,7 +91,7 @@ test("the operator pays accepted work by bank transfer and records the reference
   await record.click();
   await expect(panel).toHaveCount(0);
   expect(recorded).toEqual({ reference: "VIR-2026-0042" });
-  await expect(page.getByText("Paid by bank transfer", { exact: true })).toBeVisible();
+  await expect(page.getByText("Paid by the team", { exact: true })).toBeVisible();
   await expect(page.getByText("VIR-2026-0042", { exact: true })).toBeVisible();
 });
 
@@ -135,5 +135,35 @@ test("an operator who did not send the transfer gives it up, and a changed accou
   await panel.getByRole("button", { name: "Transfer not made" }).click();
   await expect(panel).toHaveCount(0);
   expect(released).toBe(1);
-  await expect(page.getByRole("button", { name: "Pay by transfer" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Pay the worker" })).toBeVisible();
+});
+
+test("the operator pays a mobile money wallet and reads its service and number", async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem("auth_token", "test-token");
+    localStorage.setItem("taskmatch_locale", "en");
+  });
+  await page.route("**/api/v1/auth/me", route => route.fulfill({ json: {
+    id: "admin-test", role: "admin", email: "admin@example.test", full_name: "Test admin", is_active: true,
+  } }));
+  await page.route("**/api/v1/admin/payments**", route => route.fulfill({ json: [{
+    id: "due", job_id: "job", job_title: "Survey", task_id: "task", task_title: "Mission due", client_name: "Client",
+    developer_name: "Awa Traoré", currency: "EUR", provider: "bank_transfer", provider_ref: null,
+    funding_id: "funding", transfer_id: null, payout_error: null, billing_mode: "stripe",
+    gross_amount: 50, platform_fee: 8, net_amount: 42, status: "releasable", payee_bank_details: true,
+  }] }));
+  await page.route("**/api/v1/billing/admin/**", route => route.fulfill({ json: [] }));
+  await page.route("**/api/v1/payments/due/bank-transfer", route => route.fulfill({ json: {
+    payment_id: "due", status: "processing", amount: 42, currency: "EUR", holder_name: "Awa Traoré",
+    iban: "+22376457518", bic: null, label: "TaskMatch due00000", mission: "Mission due",
+    destination: "Orange Money •••• 7518", changed: false, method: "mobile_money", wallet: "Orange Money",
+  } }));
+  await page.goto("/admin/payments");
+  await page.getByRole("button", { name: "Pay the worker" }).click();
+  const panel = page.getByTestId("bank-transfer-panel");
+  await expect(panel.getByTestId("bank-transfer-wallet")).toHaveText("Orange Money");
+  await expect(panel.getByTestId("bank-transfer-iban")).toHaveText("+22376457518");
+  await expect(panel).toContainText("Wallet number");
+  await expect(panel).not.toContainText("BIC");
+  await expect(panel).toContainText("bank account or mobile money wallet");
 });

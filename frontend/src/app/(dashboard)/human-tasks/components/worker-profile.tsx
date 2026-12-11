@@ -167,6 +167,9 @@ export function WorkerProfile({
   // Servers that do not say how they pay only know the hosted payout account.
   const byAccount = worker?.payout_methods ? worker.payout_methods.stripe : !byTransfer;
   const paymentWaiting = byTransfer && !!worker?.payout_waiting;
+  // Bank transfer (SEPA included) or a mobile money wallet: the worker chooses how to be paid.
+  const [payoutMethod, setPayoutMethod] = useState<"iban" | "mobile_money">("iban");
+  const [walletService, setWalletService] = useState("orange_money");
   useEffect(() => {
     // Money is waiting for an account number: show where to type it.
     if (paymentWaiting && paymentSection.current) paymentSection.current.open = true;
@@ -179,8 +182,13 @@ export function WorkerProfile({
       try {
         const saved = await apiPut<Worker>("/v1/workers/me/payout-details", {
           holder_name: String(f.get("holder_name") || ""),
-          iban: String(f.get("iban") || ""),
-          bic: String(f.get("bic") || "") || null,
+          method: payoutMethod,
+          ...(payoutMethod === "mobile_money"
+            ? {
+                wallet: walletService === "other" ? String(f.get("wallet_name") || "") : walletService,
+                number: String(f.get("number") || ""),
+              }
+            : { iban: String(f.get("iban") || ""), bic: String(f.get("bic") || "") || null }),
         });
         form.reset();
         onSaved(saved);
@@ -435,23 +443,64 @@ export function WorkerProfile({
                 </p>
               )}
               <form onSubmit={saveBankDetails} className="space-y-4" aria-label={w.bankSave}>
+                <Field label={w.payoutMethod}>
+                  <select
+                    name="method"
+                    className={selectStyle}
+                    value={payoutMethod}
+                    disabled={!worker}
+                    onChange={(e) => setPayoutMethod(e.target.value === "mobile_money" ? "mobile_money" : "iban")}
+                  >
+                    <option value="iban">{w.payoutMethodBank}</option>
+                    <option value="mobile_money">{w.payoutMethodMobile}</option>
+                  </select>
+                </Field>
                 <Field label={w.bankHolder}>
                   <Input name="holder_name" required maxLength={140} autoComplete="name" disabled={!worker} />
                 </Field>
-                <Field label={w.bankIban}>
-                  <Input
-                    name="iban"
-                    required
-                    maxLength={42}
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="font-mono"
-                    disabled={!worker}
-                  />
-                </Field>
-                <Field label={w.bankBic}>
-                  <Input name="bic" maxLength={11} autoComplete="off" spellCheck={false} className="font-mono" disabled={!worker} />
-                </Field>
+                {payoutMethod === "mobile_money" ? (
+                  <>
+                    <Field label={w.walletService}>
+                      <select
+                        name="wallet"
+                        className={selectStyle}
+                        value={walletService}
+                        disabled={!worker}
+                        onChange={(e) => setWalletService(e.target.value)}
+                      >
+                        {(worker?.payout_methods?.wallets || []).map((item) => (
+                          <option key={item.id} value={item.id}>{item.name}</option>
+                        ))}
+                        <option value="other">{w.walletOther}</option>
+                      </select>
+                    </Field>
+                    {walletService === "other" && (
+                      <Field label={w.walletName}>
+                        <Input name="wallet_name" required maxLength={40} disabled={!worker} />
+                      </Field>
+                    )}
+                    <Field label={w.walletNumber}>
+                      <Input name="number" required type="tel" inputMode="tel" maxLength={24} autoComplete="tel" className="font-mono" disabled={!worker} />
+                    </Field>
+                  </>
+                ) : (
+                  <>
+                    <Field label={w.bankIban}>
+                      <Input
+                        name="iban"
+                        required
+                        maxLength={42}
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="font-mono"
+                        disabled={!worker}
+                      />
+                    </Field>
+                    <Field label={w.bankBic}>
+                      <Input name="bic" maxLength={11} autoComplete="off" spellCheck={false} className="font-mono" disabled={!worker} />
+                    </Field>
+                  </>
+                )}
                 <p className="text-xs leading-5 text-ink-400">{w.bankPrivacy}</p>
                 <Button type="submit" variant="outline" disabled={busy || !worker}>
                   {w.bankSave}

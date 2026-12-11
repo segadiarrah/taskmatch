@@ -75,9 +75,9 @@ export interface Worker {
   /** Whether a payout account exists, so its status can be refreshed. */
   payout_account?: boolean;
   /** How this worker can be paid. Absent on servers that only know the hosted payout account. */
-  payout_methods?: { bank_transfer: boolean; stripe: boolean };
+  payout_methods?: { bank_transfer: boolean; stripe: boolean; wallets?: { id: string; name: string }[] };
   /** The bank account on file, masked. The full number is never sent back. */
-  payout_details?: { holder_name: string; iban_masked: string; bic: string | null } | null;
+  payout_details?: { holder_name: string; iban_masked: string; bic: string | null; method?: string; wallet?: string | null } | null;
   /** Accepted missions whose payment waits for the worker to say which account to pay. */
   payout_waiting?: number;
   eligibility_reasons: string[];

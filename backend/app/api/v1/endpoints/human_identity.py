@@ -110,7 +110,9 @@ async def worker_view(db, p):
             'payout_account': bool(account and account.account_id),
             # How this worker can be paid: by the operator's transfer, by a hosted payout account.
             'payout_methods': {'bank_transfer': bank_payouts.enabled(),
-                               'stripe': stripe_connect.connect_enabled() and settings.STRIPE_CONNECT_ONBOARDING},
+                               'stripe': stripe_connect.connect_enabled() and settings.STRIPE_CONNECT_ONBOARDING,
+                               # Mobile money services offered by name; any other can be typed.
+                               'wallets': [{'id': key, 'name': name} for key, name in bank_payouts.WALLET_NAMES.items()]},
             'payout_details': bank_payouts.summary(await bank_payouts.get(db, p.user_id)),
             # Accepted work waiting for the worker to say which account to pay.
             'payout_waiting': (len(await bank_payouts.waiting(db, p.user_id))
@@ -128,7 +130,8 @@ async def save_payout_details(body: PayoutDetailsUpdate, user=Depends(get_curren
                               db=Depends(get_db, scope="function")):
     """The bank account the operator pays accepted work on. The number is never read back."""
     try:
-        await bank_payouts.save(db, user, body.holder_name, body.iban, body.bic)
+        await bank_payouts.save(db, user, body.holder_name, body.iban, body.bic,
+                                method=body.method, wallet=body.wallet, number=body.number)
     except bank_payouts.InvalidDetails as exc:
         raise HTTPException(422, {'field': str(exc)}) from exc
     await db.commit()

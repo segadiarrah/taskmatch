@@ -45,6 +45,14 @@ IBAN_LENGTHS = {
 }
 
 
+# Mobile money services a worker can name; "other" keeps the door open with a free name.
+WALLETS = ("orange_money", "wave", "mtn_momo", "moov_money", "airtel_money", "free_money",
+           "m_pesa", "other")
+WALLET_NAMES = {"orange_money": "Orange Money", "wave": "Wave", "mtn_momo": "MTN MoMo",
+                "moov_money": "Moov Money", "airtel_money": "Airtel Money",
+                "free_money": "Free Money", "m_pesa": "M-Pesa"}
+
+
 class InvalidDetails(ValueError):
     """The worker typed something a bank would refuse; the code names the field."""
 
@@ -82,7 +90,33 @@ def clean_bic(value: str | None) -> str | None:
     return bic
 
 
+def clean_wallet(value: str | None) -> str:
+    """A listed service, or the name of another one the worker typed."""
+    name = " ".join((value or "").split())
+    if name in WALLETS and name != "other":
+        return name
+    if not 2 <= len(name) <= 40 or name == "other" or re.search(r"[\x00-\x1f<>]", name):
+        raise InvalidDetails("wallet")
+    return name
+
+
+def clean_number(value: str | None) -> str:
+    """A wallet's phone number: digits, with the country prefix when the worker gave it."""
+    raw = re.sub(r"[\s.\-()]", "", value or "")
+    if raw.startswith("00"):
+        raw = "+" + raw[2:]
+    if not re.fullmatch(r"\+?\d{8,15}", raw):
+        raise InvalidDetails("number")
+    return raw
+
+
+def wallet_name(row: PayoutDetails) -> str:
+    return WALLET_NAMES.get(row.wallet or "", row.wallet or "")
+
+
 def masked(row: PayoutDetails) -> str:
+    if row.method == "mobile_money":
+        return f"{wallet_name(row)} •••• {row.iban_last4}"
     return f"{row.iban_country}•• •••• {row.iban_last4}"
 
 
@@ -91,7 +125,7 @@ def summary(row: PayoutDetails | None) -> dict | None:
     if not row:
         return None
     return {"holder_name": row.holder_name, "iban_masked": masked(row), "bic": row.bic,
-            "updated_at": row.updated_at}
+            "method": row.method, "wallet": row.wallet, "updated_at": row.updated_at}
 
 
 async def get(db, user_id) -> PayoutDetails | None:
@@ -111,7 +145,20 @@ async def waiting(db, user_id, *, lock: bool = False) -> list[PaymentRecord]:
 
 
 def _destination(row: PayoutDetails) -> str:
-    return f"{row.iban_country}{row.iban_last4}"
+    # A wallet is marked, so that a bank account and a wallet never look like the same destination.
+    return ("m" if row.method == "mobile_money" else "") + f"{row.iban_country}{row.iban_last4}"
+
+
+def _snapshot(shown: str) -> tuple[str, str, str]:
+    """Method, country and last four characters of a destination displayed earlier."""
+    if len(shown) == 7 and shown[0] == "m":
+        return "mobile_money", shown[1:3], shown[3:]
+    return "iban", shown[:2], shown[2:]
+
+
+def _snapshot_masked(shown: str) -> str:
+    method, country, last4 = _snapshot(shown)
+    return f"Mobile money •••• {last4}" if method == "mobile_money" else f"{country}•• •••• {last4}"
 
 
 async def stripe_ready(db, user_id) -> bool:
@@ -138,13 +185,25 @@ async def _mail(db, user, event: str, **values) -> None:
             "email": user.email, "language": await _language(db, user), "event": event, **values}))
 
 
-async def save(db, user, holder_name: str, iban: str, bic: str | None) -> PayoutDetails:
-    """Store the account the worker wants to be paid on. Raises ``InvalidDetails``."""
+async def save(db, user, holder_name: str, iban: str | None, bic: str | None, *,
+               method: str = "iban", wallet: str | None = None,
+               number: str | None = None) -> PayoutDetails:
+    """Store the account or wallet the worker wants to be paid on. Raises ``InvalidDetails``."""
     if not enabled():
         raise HTTPException(409, "Bank transfer payouts are not offered")
-    if not await db.get(WorkerProfile, user.id):
+    profile = await db.get(WorkerProfile, user.id)
+    if not profile:
         raise HTTPException(409, "Save your worker profile first")
-    holder, number, code = clean_holder(holder_name), clean_iban(iban), clean_bic(bic)
+    if method not in ("iban", "mobile_money"):
+        raise InvalidDetails("method")
+    holder = clean_holder(holder_name)
+    if method == "mobile_money":
+        service, number, code = clean_wallet(wallet), clean_number(number), None
+        country = str((profile.profile or {}).get("country") or "")[:2].upper()
+        country = country if re.fullmatch(r"[A-Z]{2}", country) else "ZZ"
+    else:
+        service, number, code = None, clean_iban(iban or ""), clean_bic(bic)
+        country = number[:2]
     if not vault_service.vault_available():
         raise HTTPException(503, "Bank details cannot be stored safely right now")
     row = await db.scalar(
@@ -154,15 +213,16 @@ async def save(db, user, holder_name: str, iban: str, bic: str | None) -> Payout
         row = PayoutDetails(user_id=user.id)
         db.add(row)
     row.holder_name, row.bic = holder, code
+    row.method, row.wallet = method, service
     row.iban_encrypted = vault_service.encrypt(number)
-    row.iban_country, row.iban_last4 = number[:2], number[-4:]
+    row.iban_country, row.iban_last4 = country, number[-4:]
     await db.flush()
     await db.refresh(row)
     await log_audit(db, actor_type="user", actor_id=str(user.id),
                     action="worker.payout_details_saved", entity_type="payout_details",
                     entity_id=str(user.id),
                     payload={"country": row.iban_country, "last4": row.iban_last4,
-                             "replaced": replaced})
+                             "method": row.method, "replaced": replaced})
     # The owner of the account hears about every change, wanted or not.
     await _mail(db, user, "details", last4=row.iban_last4)
     await route_waiting(db, user.id)
@@ -190,10 +250,11 @@ async def remove(db, user) -> bool:
 async def _announce(db, payment: PaymentRecord) -> None:
     await queue_operator_alert(db, f"bank-transfer-due:{payment.id}",
                                "Un versement par virement est à faire", [
-        f"Un client a accepté une mission : {_money(payment)} sont à verser au prestataire par virement.",
+        f"Un client a accepté une mission : {_money(payment)} sont à verser au prestataire, par "
+        "virement bancaire ou par mobile money selon ce qu’il a choisi.",
         "La somme a été encaissée sur le compte de la plateforme et le prestataire a indiqué ses "
-        "coordonnées bancaires.",
-        f"À faire : ouvrir {PAYMENTS_URL}, afficher les coordonnées du versement, faire le virement, "
+        "coordonnées de versement.",
+        f"À faire : ouvrir {PAYMENTS_URL}, afficher les coordonnées du versement, faire le paiement, "
         "puis enregistrer sa référence. Le prestataire est prévenu à ce moment-là.",
     ])
 
@@ -337,8 +398,9 @@ async def operator_view(db, payment_id, admin) -> dict:
             "reference": payment.provider_ref}
     shown = payment.bank_destination if payment.payment_status == "processing" else None
     if shown and (not row or _destination(row) != shown):
-        return {**view, "changed": True, "destination": f"{shown[:2]}•• •••• {shown[2:]}",
-                "holder_name": None, "iban": None, "bic": None, "details_updated_at": None}
+        return {**view, "changed": True, "destination": _snapshot_masked(shown),
+                "holder_name": None, "iban": None, "bic": None, "details_updated_at": None,
+                "method": None, "wallet": None}
     if not row:
         raise HTTPException(409, "The worker has no bank details on file")
     await _payable(db, payment, job)
@@ -353,10 +415,13 @@ async def operator_view(db, payment_id, admin) -> dict:
     await log_audit(db, actor_type="user", actor_id=str(admin.id),
                     action="payment.bank_details_viewed", entity_type="payment",
                     entity_id=str(payment.id),
-                    payload={"country": row.iban_country, "last4": row.iban_last4})
+                    payload={"country": row.iban_country, "last4": row.iban_last4,
+                             "method": row.method})
     return {**view, "changed": False, "destination": masked(row),
             "holder_name": row.holder_name, "iban": iban, "bic": row.bic,
-            "details_updated_at": row.updated_at}
+            "details_updated_at": row.updated_at,
+            # For mobile money ``iban`` carries the wallet's number and ``wallet`` its service.
+            "method": row.method, "wallet": wallet_name(row) or None}
 
 
 async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
@@ -387,11 +452,12 @@ async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
                     action="payment.bank_transfer_paid", entity_type="payment",
                     entity_id=str(payment.id),
                     payload={"amount": _money(payment), "reference": reference,
-                             "country": shown[:2], "last4": shown[2:]})
+                             "method": _snapshot(shown)[0], "country": _snapshot(shown)[1],
+                             "last4": _snapshot(shown)[2]})
     user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
     task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
     await _mail(db, user, "sent", amount=_money(payment), reference=reference,
-                last4=shown[2:], mission=((task.title if task else job.title) or "")[:120])
+                last4=_snapshot(shown)[2], mission=((task.title if task else job.title) or "")[:120])
     return payment
 
 
@@ -437,57 +503,57 @@ async def announce_dispute(db, *, job_id, task_id=None, final: bool) -> None:
 MAIL = {
     "en": {"waiting": ("Your TaskMatch payment is ready",
                        "The client has accepted the mission “{mission}”: {amount} are waiting for you. Tell us "
-                       "which bank account to pay: open your space, section “Verification and payments”. We send "
-                       "the transfer as soon as it is filled in."),
+                       "where to pay you, bank account or mobile money: open your space, section "
+                       "“Verification and payments”. We pay as soon as it is filled in."),
            "details": ("Your TaskMatch payout account was saved",
-                       "The bank account ending in {last4} will now receive your TaskMatch payments. "
+                       "The account ending in {last4} will now receive your TaskMatch payments. "
                        "If you did not make this change, reply to this message right away."),
            "sent": ("Your TaskMatch payment is on its way",
-                    "We have just sent you {amount} by bank transfer for the mission “{mission}”, to the "
-                    "account ending in {last4}. Transfer reference: {reference}. A transfer usually "
-                    "arrives within one to two business days.")},
+                    "We have just sent you {amount} for the mission “{mission}”, to the account ending in "
+                    "{last4}. Reference: {reference}. A bank transfer usually arrives within one to two "
+                    "business days; mobile money is usually immediate.")},
     "fr": {"waiting": ("Votre paiement TaskMatch est prêt",
-                       "Le client a accepté la mission « {mission} » : {amount} vous attendent. Indiquez-nous le "
-                       "compte bancaire à créditer : ouvrez votre espace, rubrique « Vérification et paiements ». "
-                       "Le virement part dès qu’elles sont renseignées."),
+                       "Le client a accepté la mission « {mission} » : {amount} vous attendent. Indiquez-nous où "
+                       "vous verser, compte bancaire ou mobile money : ouvrez votre espace, rubrique "
+                       "« Vérification et paiements ». Le paiement part dès que c’est renseigné."),
            "details": ("Vos coordonnées de versement TaskMatch sont enregistrées",
-                       "Le compte bancaire se terminant par {last4} recevra désormais vos paiements TaskMatch. "
+                       "Le compte se terminant par {last4} recevra désormais vos paiements TaskMatch. "
                        "Si vous n’êtes pas à l’origine de ce changement, répondez à ce message sans attendre."),
            "sent": ("Votre paiement TaskMatch est parti",
-                    "Nous venons de vous verser {amount} par virement pour la mission « {mission} », sur le "
-                    "compte se terminant par {last4}. Référence du virement : {reference}. Un virement "
-                    "arrive en général sous un à deux jours ouvrés.")},
+                    "Nous venons de vous verser {amount} pour la mission « {mission} », sur le compte se "
+                    "terminant par {last4}. Référence : {reference}. Un virement bancaire arrive en général "
+                    "sous un à deux jours ouvrés ; un envoi par mobile money est en général immédiat.")},
     "es": {"waiting": ("Tu pago de TaskMatch está listo",
-                       "El cliente ha aceptado la misión «{mission}»: te esperan {amount}. Indícanos la cuenta "
-                       "bancaria donde abonarlos: abre tu espacio, apartado «Verificación y pagos». Enviamos la "
-                       "transferencia en cuanto estén completos."),
+                       "El cliente ha aceptado la misión «{mission}»: te esperan {amount}. Indícanos dónde "
+                       "pagarte, cuenta bancaria o dinero móvil: abre tu espacio, apartado «Verificación y "
+                       "pagos». Pagamos en cuanto esté completo."),
            "details": ("Tu cuenta de cobro de TaskMatch se ha guardado",
-                       "La cuenta bancaria terminada en {last4} recibirá a partir de ahora tus pagos de "
+                       "La cuenta terminada en {last4} recibirá a partir de ahora tus pagos de "
                        "TaskMatch. Si no has hecho tú este cambio, responde a este mensaje de inmediato."),
            "sent": ("Tu pago de TaskMatch está en camino",
-                    "Acabamos de enviarte {amount} por transferencia bancaria por la misión «{mission}», a la "
-                    "cuenta terminada en {last4}. Referencia de la transferencia: {reference}. Una "
-                    "transferencia suele llegar en uno o dos días hábiles.")},
+                    "Acabamos de enviarte {amount} por la misión «{mission}», a la cuenta terminada en "
+                    "{last4}. Referencia: {reference}. Una transferencia bancaria suele llegar en uno o dos "
+                    "días hábiles; el dinero móvil suele ser inmediato.")},
     "pt": {"waiting": ("O seu pagamento TaskMatch está pronto",
-                       "O cliente aceitou a missão «{mission}»: {amount} estão à sua espera. Indique-nos a conta "
-                       "bancária a creditar: abra o seu espaço, secção «Verificação e pagamentos». Enviamos a "
-                       "transferência assim que estiverem preenchidos."),
+                       "O cliente aceitou a missão «{mission}»: {amount} estão à sua espera. Indique-nos onde "
+                       "pagar, conta bancária ou dinheiro móvel: abra o seu espaço, secção «Verificação e "
+                       "pagamentos». Pagamos assim que estiver preenchido."),
            "details": ("A sua conta de pagamento TaskMatch foi guardada",
-                       "A conta bancária terminada em {last4} passa a receber os seus pagamentos TaskMatch. "
+                       "A conta terminada em {last4} passa a receber os seus pagamentos TaskMatch. "
                        "Se não fez esta alteração, responda a esta mensagem de imediato."),
            "sent": ("O seu pagamento TaskMatch está a caminho",
-                    "Acabámos de lhe enviar {amount} por transferência bancária pela missão «{mission}», para "
-                    "a conta terminada em {last4}. Referência da transferência: {reference}. Uma "
-                    "transferência chega normalmente em um a dois dias úteis.")},
+                    "Acabámos de lhe enviar {amount} pela missão «{mission}», para a conta terminada em "
+                    "{last4}. Referência: {reference}. Uma transferência bancária chega normalmente em um a "
+                    "dois dias úteis; o dinheiro móvel é normalmente imediato.")},
     "zh": {"waiting": ("您的 TaskMatch 款项已就绪",
-                       "客户已验收任务“{mission}”：{amount} 正等待支付给您。请告诉我们收款银行账户："
-                       "打开您的空间，进入“验证与收款”部分。信息填写后我们立即转账。"),
+                       "客户已验收任务“{mission}”：{amount} 正等待支付给您。请告诉我们收款方式（银行账户或移动钱包）："
+                       "打开您的空间，进入“验证与收款”部分。信息填写后我们立即付款。"),
            "details": ("您的 TaskMatch 收款账户已保存",
-                       "尾号为 {last4} 的银行账户今后将用于接收您的 TaskMatch 款项。"
+                       "尾号为 {last4} 的账户今后将用于接收您的 TaskMatch 款项。"
                        "如果这不是您本人的操作，请立即回复此邮件。"),
            "sent": ("您的 TaskMatch 款项已汇出",
-                    "我们刚刚通过银行转账向您尾号为 {last4} 的账户支付了 {amount}，对应任务“{mission}”。"
-                    "转账参考号：{reference}。转账通常在一到两个工作日内到账。")},
+                    "我们刚刚向您尾号为 {last4} 的账户支付了 {amount}，对应任务“{mission}”。"
+                    "参考号：{reference}。银行转账通常在一到两个工作日内到账；移动钱包通常即时到账。")},
 }
 
 

@@ -158,8 +158,13 @@ l'acceptation du travail. Avec `BANK_PAYOUTS_ENABLED=true`, le versement à l'in
 une seule de ces deux voies, choisie à l'acceptation :
 
 - compte de versement hébergé prêt : transfert automatique, comme avant ;
-- sinon : virement fait par l'opérateur (`provider = bank_transfer`), sur le compte bancaire
-  que l'intervenant a déclaré dans son espace (`payout_details`, IBAN chiffré par le coffre).
+- sinon : paiement fait par l'opérateur hors de la plateforme (`provider = bank_transfer`),
+  sur ce que l'intervenant a déclaré dans son espace (`payout_details`, valeur chiffrée par le
+  coffre) : un compte bancaire (`method = iban`, virement SEPA ou international) ou un
+  portefeuille mobile money (`method = mobile_money` : Orange Money, Wave, MTN MoMo, Moov
+  Money, Airtel Money, Free Money, M-Pesa, ou tout autre service nommé par l'intervenant, avec
+  son numéro de téléphone). Aucun connecteur : l'opérateur envoie l'argent depuis la banque ou
+  le portefeuille de la société, puis enregistre la référence de l'envoi.
 
 Rien de tout cela ne conditionne l'accès aux missions : un intervenant vérifié peut accepter
 une mission sans avoir déclaré de compte. Si le travail est accepté avant, le paiement attend,

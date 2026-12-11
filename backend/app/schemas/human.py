@@ -131,8 +131,12 @@ class PayoutDetailsUpdate(StrictModel):
     # Checked for real by the payout service, which names the wrong field; these bounds only
     # keep absurd input out.
     holder_name: str = Field(max_length=200)
-    iban: str = Field(max_length=60)
+    method: str = Field(default="iban", max_length=20)
+    iban: str | None = Field(default=None, max_length=60)
     bic: str | None = Field(default=None, max_length=20)
+    # Mobile money: the service and the wallet's phone number.
+    wallet: str | None = Field(default=None, max_length=60)
+    number: str | None = Field(default=None, max_length=40)
 
 
 class WorkerVerification(StrictModel):

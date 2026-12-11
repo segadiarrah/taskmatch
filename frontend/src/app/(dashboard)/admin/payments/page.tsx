@@ -66,6 +66,10 @@ interface BankTransfer {
   bic: string | null;
   label: string;
   mission: string;
+  /** "iban" for a bank transfer, "mobile_money" for a wallet: then `iban` is its phone number. */
+  method?: string | null;
+  /** Name of the mobile money service. */
+  wallet?: string | null;
   /** Masked account that was displayed to the operator for this transfer. */
   destination?: string;
   /** The worker changed or removed that account since: it is not shown again. */
@@ -243,8 +247,8 @@ export default function PaymentsPage() {
         <Card data-testid="bank-transfer-panel">
           <CardContent className="space-y-4 pt-6">
             <div>
-              <h2 className="font-display text-xl font-medium text-ink-50">{a("Bank transfer to make")}</h2>
-              <p className="mt-1 text-sm text-muted-foreground">{a("The client accepted this work and the money is held on the platform account. Make this transfer from the company bank account, then record its reference here. The worker is told at that moment.")}</p>
+              <h2 className="font-display text-xl font-medium text-ink-50">{a("Payment to make")}</h2>
+              <p className="mt-1 text-sm text-muted-foreground">{a("The client accepted this work and the money is held on the platform account. Pay the worker from the company’s bank account or mobile money wallet, then record the reference of the payment here. The worker is told at that moment.")}</p>
             </div>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="text-xs text-ink-500">{a("Mission")}</dt><dd className="text-foreground">{transfer.details.mission}</dd></div>
@@ -254,8 +258,17 @@ export default function PaymentsPage() {
               ) : (
                 <>
                   <div><dt className="text-xs text-ink-500">{a("Account holder")}</dt><dd className="text-foreground">{transfer.details.holder_name}</dd></div>
-                  <div><dt className="text-xs text-ink-500">IBAN</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
-                  <div><dt className="text-xs text-ink-500">BIC</dt><dd className="select-all font-mono text-foreground">{transfer.details.bic || "—"}</dd></div>
+                  {transfer.details.method === "mobile_money" ? (
+                    <>
+                      <div><dt className="text-xs text-ink-500">{a("Mobile money service")}</dt><dd className="text-foreground" data-testid="bank-transfer-wallet">{transfer.details.wallet}</dd></div>
+                      <div><dt className="text-xs text-ink-500">{a("Wallet number")}</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
+                    </>
+                  ) : (
+                    <>
+                      <div><dt className="text-xs text-ink-500">IBAN</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
+                      <div><dt className="text-xs text-ink-500">BIC</dt><dd className="select-all font-mono text-foreground">{transfer.details.bic || "—"}</dd></div>
+                    </>
+                  )}
                 </>
               )}
               <div><dt className="text-xs text-ink-500">{a("Suggested transfer label")}</dt><dd className="select-all font-mono text-foreground">{transfer.details.label}</dd></div>
@@ -444,7 +457,7 @@ export default function PaymentsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant={statusBadgeVariant[payment.status] || "secondary"}>
-                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : payment.provider === "bank_transfer" && payment.status === "paid" ? a("Paid by bank transfer") : payment.provider === "bank_transfer" && payment.status === "processing" ? a("Bank transfer under way") : formatStatus(payment.status)}
+                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : payment.provider === "bank_transfer" && payment.status === "paid" ? a("Paid by the team") : payment.provider === "bank_transfer" && payment.status === "processing" ? a("Bank transfer under way") : formatStatus(payment.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
@@ -457,10 +470,10 @@ export default function PaymentsPage() {
                         )}
                         {payment.provider === "bank_transfer" && payment.status === "releasable" && (payment.payee_bank_details ? (
                           <Button size="sm" className="bg-success text-ink-950 hover:brightness-110" disabled={actionLoading === payment.id} onClick={() => openTransfer(payment)}>
-                            <Send className="mr-1 h-3 w-3" />{actionLoading === payment.id ? "..." : a("Pay by transfer")}
+                            <Send className="mr-1 h-3 w-3" />{actionLoading === payment.id ? "..." : a("Pay the worker")}
                           </Button>
                         ) : (
-                          <span className="max-w-[14rem] text-right text-xs text-ink-400">{a("Waiting for the worker’s bank details")}</span>
+                          <span className="max-w-[14rem] text-right text-xs text-ink-400">{a("Waiting for the worker’s payout details")}</span>
                         ))}
                         {isManualSettlement(payment) && ["pending", "authorized"].includes(payment.status) && (
                           <Button

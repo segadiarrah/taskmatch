@@ -112,6 +112,11 @@ class PayoutDetails(TimestampMixin, Base):
     iban_country: Mapped[str] = mapped_column(String(2), nullable=False)
     iban_last4: Mapped[str] = mapped_column(String(4), nullable=False)
     bic: Mapped[str | None] = mapped_column(String(11))
+    # "iban" (bank transfer, SEPA included) or "mobile_money". For mobile money the encrypted
+    # value is the wallet's phone number, the country is the worker's and ``wallet`` names the
+    # service (orange_money, wave, ...). The operator pays outside the platform either way.
+    method: Mapped[str] = mapped_column(String(16), nullable=False, server_default="iban")
+    wallet: Mapped[str | None] = mapped_column(String(40))
 
 
 class StripeEvent(TimestampMixin, Base):
