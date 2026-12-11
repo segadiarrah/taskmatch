@@ -61,11 +61,15 @@ interface BankTransfer {
   payment_id: string;
   amount: number;
   currency: string;
-  holder_name: string;
-  iban: string;
+  holder_name: string | null;
+  iban: string | null;
   bic: string | null;
   label: string;
   mission: string;
+  /** Masked account that was displayed to the operator for this transfer. */
+  destination?: string;
+  /** The worker changed or removed that account since: it is not shown again. */
+  changed?: boolean;
 }
 
 type PaymentResponse = Omit<Payment, "gross_amount" | "platform_fee" | "net_amount"> & {
@@ -164,11 +168,28 @@ export default function PaymentsPage() {
     finally { setActionLoading(null); }
   }
 
-  /** Shows the account to credit; the server records that it was read. */
+  /** Reserves the payment for the operator's transfer and shows the account to credit; the server records the display. */
   async function openTransfer(payment: Payment) {
     setActionError(null); setActionLoading(payment.id); setTransfer(null); setReference("");
-    try { setTransfer({ payment, details: await apiGet<BankTransfer>(`/v1/payments/${payment.id}/bank-transfer`) }); }
+    try {
+      setTransfer({ payment, details: await apiPost<BankTransfer>(`/v1/payments/${payment.id}/bank-transfer`, {}) });
+      await fetchPayments(page);
+    }
     catch (error) { setActionError(adminError(error, adminSource("The bank details could not be loaded. Please try again."))); }
+    finally { setActionLoading(null); }
+  }
+
+  /** The operator did not send the transfer after all: the payment waits again. */
+  async function releaseTransfer() {
+    if (!transfer) return;
+    const { payment } = transfer;
+    if (!window.confirm(a("Confirm that you have NOT sent this transfer. The payment will wait again and can be paid later."))) return;
+    setActionError(null); setActionLoading(payment.id);
+    try {
+      await apiPost(`/v1/payments/${payment.id}/bank-transfer/release`, {});
+      setTransfer(null); setReference("");
+      await fetchPayments(page);
+    } catch (error) { setActionError(adminError(error, adminSource("The request failed. No change was saved. Please try again."))); }
     finally { setActionLoading(null); }
   }
 
@@ -176,7 +197,7 @@ export default function PaymentsPage() {
   async function recordTransfer() {
     if (!transfer) return;
     const { payment, details } = transfer;
-    if (!window.confirm(a("Confirm that you have sent {amount} to {name} by bank transfer. This records the payment and notifies the worker; it does not move money.", { amount: formatCurrency(details.amount, details.currency), name: details.holder_name }))) return;
+    if (!window.confirm(a("Confirm that you have sent {amount} to {name} by bank transfer. This records the payment and notifies the worker; it does not move money.", { amount: formatCurrency(details.amount, details.currency), name: details.holder_name || payment.developer_name }))) return;
     setActionError(null); setActionLoading(payment.id);
     try {
       await apiPost(`/v1/payments/${payment.id}/bank-transfer/paid`, { reference: reference.trim() });
@@ -228,11 +249,24 @@ export default function PaymentsPage() {
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div><dt className="text-xs text-ink-500">{a("Mission")}</dt><dd className="text-foreground">{transfer.details.mission}</dd></div>
               <div><dt className="text-xs text-ink-500">{a("Amount to send")}</dt><dd className="font-mono font-semibold text-success">{formatCurrency(transfer.details.amount, transfer.details.currency)}</dd></div>
-              <div><dt className="text-xs text-ink-500">{a("Account holder")}</dt><dd className="text-foreground">{transfer.details.holder_name}</dd></div>
-              <div><dt className="text-xs text-ink-500">IBAN</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
-              <div><dt className="text-xs text-ink-500">BIC</dt><dd className="select-all font-mono text-foreground">{transfer.details.bic || "—"}</dd></div>
+              {transfer.details.changed ? (
+                <div><dt className="text-xs text-ink-500">{a("Account displayed earlier")}</dt><dd className="font-mono text-foreground">{transfer.details.destination}</dd></div>
+              ) : (
+                <>
+                  <div><dt className="text-xs text-ink-500">{a("Account holder")}</dt><dd className="text-foreground">{transfer.details.holder_name}</dd></div>
+                  <div><dt className="text-xs text-ink-500">IBAN</dt><dd className="select-all break-all font-mono text-foreground" data-testid="bank-transfer-iban">{transfer.details.iban}</dd></div>
+                  <div><dt className="text-xs text-ink-500">BIC</dt><dd className="select-all font-mono text-foreground">{transfer.details.bic || "—"}</dd></div>
+                </>
+              )}
               <div><dt className="text-xs text-ink-500">{a("Suggested transfer label")}</dt><dd className="select-all font-mono text-foreground">{transfer.details.label}</dd></div>
             </dl>
+            {transfer.details.changed ? (
+              <p role="alert" className="rounded-md border border-warning/40 bg-warning/10 p-3 text-sm text-foreground" data-testid="bank-transfer-changed">
+                {a("The worker changed or removed this bank account after you displayed it. If your transfer to the account {account} has left, record it below. Otherwise choose “Transfer not made”, then display the current account.", { account: transfer.details.destination || "" })}
+              </p>
+            ) : (
+              <p className="text-xs text-ink-400">{a("This payment is now reserved for your transfer: no automatic transfer and no refund can take it until you record the transfer or say it was not made.")}</p>
+            )}
             <div className="flex flex-wrap items-end gap-3">
               <label className="flex min-w-[16rem] flex-1 flex-col gap-1 text-sm">
                 <span className="text-xs text-ink-500">{a("Transfer reference")}</span>
@@ -246,7 +280,8 @@ export default function PaymentsPage() {
               <Button className="bg-success text-ink-950 hover:brightness-110" disabled={actionLoading === transfer.payment.id || reference.trim().length < 3} onClick={recordTransfer}>
                 <CheckCircle2 className="mr-1 h-4 w-4" />{a("Record the transfer")}
               </Button>
-              <Button variant="outline" onClick={() => setTransfer(null)}>{a("Close")}</Button>
+              <Button variant="outline" disabled={actionLoading === transfer.payment.id} onClick={releaseTransfer}>{a("Transfer not made")}</Button>
+              <Button variant="ghost" onClick={() => setTransfer(null)}>{a("Close")}</Button>
             </div>
           </CardContent>
         </Card>
@@ -409,12 +444,17 @@ export default function PaymentsPage() {
                     </TableCell>
                     <TableCell>
                       <Badge variant={statusBadgeVariant[payment.status] || "secondary"}>
-                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : payment.provider === "bank_transfer" && payment.status === "paid" ? a("Paid by bank transfer") : formatStatus(payment.status)}
+                        {payment.provider === "platform" ? a("Platform revenue") : payment.provider === "stripe_connect" && payment.status === "paid" ? a("Transferred to Stripe balance") : payment.provider === "bank_transfer" && payment.status === "paid" ? a("Paid by bank transfer") : payment.provider === "bank_transfer" && payment.status === "processing" ? a("Bank transfer under way") : formatStatus(payment.status)}
                       </Badge>
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex items-center justify-end gap-1">
                         {!isManualSettlement(payment) && payment.provider === "stripe_connect" && ["releasable", "failed", "blocked"].includes(payment.status) && <Button size="sm" variant="outline" disabled={actionLoading === payment.id} onClick={() => void handleTransfer(payment)}>{a("Retry Stripe transfer")}</Button>}
+                        {payment.provider === "bank_transfer" && payment.status === "processing" && (
+                          <Button size="sm" variant="outline" disabled={actionLoading === payment.id} onClick={() => openTransfer(payment)}>
+                            <Send className="mr-1 h-3 w-3" />{actionLoading === payment.id ? "..." : a("Continue the transfer")}
+                          </Button>
+                        )}
                         {payment.provider === "bank_transfer" && payment.status === "releasable" && (payment.payee_bank_details ? (
                           <Button size="sm" className="bg-success text-ink-950 hover:brightness-110" disabled={actionLoading === payment.id} onClick={() => openTransfer(payment)}>
                             <Send className="mr-1 h-3 w-3" />{actionLoading === payment.id ? "..." : a("Pay by transfer")}

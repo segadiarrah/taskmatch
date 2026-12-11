@@ -166,23 +166,36 @@ une mission sans avoir déclaré de compte. Si le travail est accepté avant, le
 l'intervenant reçoit un e-mail qui lui demande son compte et sa page le lui rappelle. Dès que
 le compte est connu, l'opérateur reçoit l'alerte « Un versement par virement est à faire ».
 
-Geste de l'opérateur, dans `/admin/payments` : « Verser par virement » affiche le titulaire,
-l'IBAN, le montant et un libellé conseillé (chaque affichage est journalisé :
-`payment.bank_details_viewed`) ; après avoir fait le virement depuis la banque de la société,
-il saisit sa référence et enregistre (`payment.bank_transfer_paid`). L'intervenant est prévenu
-par e-mail. L'enregistrement ne déplace aucun argent, et il est refusé si le paiement du
-client est contesté, remboursé ou en cours de remboursement.
+Geste de l'opérateur, dans `/admin/payments` :
+
+1. « Verser par virement » réserve le paiement (`processing`, « Virement en cours ») et affiche
+   le titulaire, l'IBAN, le montant et un libellé conseillé. Avant d'afficher quoi que ce soit,
+   le serveur applique les refus du transfert automatique : paiement du client confirmé, ni
+   contesté ni remboursé ; compte de l'intervenant actif ; versements prévus couverts par ce
+   paiement ; pour une mission humaine, intervenant toujours vérifié et consentant. Chaque
+   affichage est journalisé (`payment.bank_details_viewed`) et le paiement retient le compte
+   montré (`bank_destination` : pays et quatre derniers caractères).
+2. Il fait le virement depuis la banque de la société.
+3. Il saisit la référence et enregistre (`payment.bank_transfer_paid`) : l'intervenant est
+   prévenu par e-mail. L'enregistrement ne déplace aucun argent et n'est possible que pour un
+   paiement réservé à l'étape 1.
+
+Tant que le paiement est réservé, aucun transfert automatique ne peut le reprendre et le
+client ne peut pas être remboursé derrière : c'est ce qui empêche de payer deux fois. Si le
+virement n'est finalement pas parti, « Virement non fait » libère le paiement
+(`payment.bank_transfer_released`). Fermer le panneau ne libère rien : le paiement reste
+« Virement en cours » et « Reprendre le virement » y ramène.
+
+L'intervenant reste libre de changer ou de retirer son compte à tout moment
+(`worker.payout_details_removed`). S'il le fait pendant un virement en cours, le nouveau compte
+n'est pas affiché à la place de l'ancien : l'écran rappelle le compte montré et demande soit
+d'enregistrer le virement déjà parti (la trace nomme le compte réellement payé), soit de
+déclarer le virement non fait pour afficher le compte actuel.
 
 Garde-fous : une voie par paiement, jamais deux ; un transfert automatique déjà commencé
 n'est jamais repris par virement ; un virement enregistré reste « payé » même si le client
 est remboursé ensuite, puisqu'il ne peut pas être repris. `STRIPE_CONNECT_ONBOARDING=false`
 masque le compte de versement hébergé tant que le prestataire de paiement n'en ouvre pas.
-
-L'intervenant peut retirer son compte à tout moment (`worker.payout_details_removed`) : un
-versement encore dû attend alors un nouveau compte et ne peut plus être enregistré. Enregistrer
-la référence aussitôt le virement fait évite de se retrouver avec un virement parti et un compte
-retiré entre-temps ; dans ce cas, demander à l'intervenant de ressaisir son compte, puis
-enregistrer.
 
 Les IBAN sont chiffrés avec la clé du coffre (`VAULT_SECRET_KEY`, à défaut `SECRET_KEY`). Changer
 cette clé sans rechiffrer les rend illisibles : l'écran de versement le dit et chaque intervenant

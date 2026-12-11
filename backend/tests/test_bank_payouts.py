@@ -26,6 +26,8 @@ PROFILE = {'country': 'FR', 'languages': ['fr'], 'timezone': 'Europe/Paris', 'sk
 def transfers_by_the_operator(monkeypatch):
     monkeypatch.setattr(settings, 'BANK_PAYOUTS_ENABLED', True)
     monkeypatch.setattr(settings, 'AI_REVIEW_ENABLED', False)
+    # The vault refuses the default application secret: give the tests a real key of their own.
+    monkeypatch.setattr(settings, 'VAULT_SECRET_KEY', 'bank-payout-tests-vault-key-0001', raising=False)
 
 
 async def worker(m, role='developer', *, verified=True):
@@ -51,6 +53,11 @@ async def accepted_work(m):
     async with m.db() as db:
         payment = await db.scalar(select(PaymentRecord).where(PaymentRecord.job_id == uuid.UUID(job_id)))
     return job_id, funding, payment
+
+
+async def start(m, payment, *, expected=200):
+    """The operator opens the transfer: the payment is reserved and the account displayed."""
+    return await request(m, 'POST', f'/payments/{payment.id}/bank-transfer', role='admin', expected=expected)
 
 
 async def rows(m, model, *where):
@@ -183,12 +190,13 @@ async def test_money_due_before_the_account_is_known_waits_for_the_worker(market
     assert await transfer_alerts(market) == []
     assert (await request(market, 'GET', '/workers/me', role='developer'))['payout_waiting'] == 1
     path = f'/payments/{payment.id}/bank-transfer'
-    await request(market, 'GET', path, role='admin', expected=409)
+    await start(market, payment, expected=409)
     await request(market, 'POST', path + '/paid', role='admin', expected=409, json={'reference': 'VIR-1'})
     # The account arrives: now the transfer is the operator's to make.
     saved = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
     assert saved['payout_waiting'] == 0
     assert len(await transfer_alerts(market)) == 1
+    await start(market, payment)
     paid = await request(market, 'POST', path + '/paid', role='admin', json={'reference': 'VIR-1'})
     assert paid['payment_status'] == 'paid'
 
@@ -231,14 +239,21 @@ async def test_the_operator_reads_the_account_and_records_the_transfer(market, h
     await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
     _job, _funding, payment = await accepted_work(market)
     path = f'/payments/{payment.id}/bank-transfer'
-    await request(market, 'GET', path, role='developer', expected=403)
-    await request(market, 'GET', path, expected=403)
-    seen = await request(market, 'GET', path, role='admin')
+    await request(market, 'POST', path, role='developer', expected=403)
+    await request(market, 'POST', path, expected=403)
+    # A transfer is recorded only for an account that was displayed, after the checks.
+    await request(market, 'POST', path + '/paid', role='admin', expected=409, json={'reference': 'VIR-0'})
+    seen = await start(market, payment)
     assert seen['iban'] == 'FR7630006000011234567890189' and seen['holder_name'] == 'Camille Martin'
-    assert seen['bic'] == 'AGRIFRPP' and seen['status'] == 'releasable'
+    assert seen['bic'] == 'AGRIFRPP' and seen['status'] == 'processing' and seen['changed'] is False
     assert seen['amount'] == float(payment.net_amount) and seen['label'] == f'TaskMatch {str(payment.id)[:8]}'
     view, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed')
-    assert view.actor_id == str(market.users['admin'].id) and view.payload_json == {'last4': '0189'}
+    assert view.actor_id == str(market.users['admin'].id)
+    assert view.payload_json == {'country': 'FR', 'last4': '0189'}
+    reserved, = await rows(market, PaymentRecord, PaymentRecord.id == payment.id)
+    assert (reserved.payment_status, reserved.bank_destination) == ('processing', 'FR0189')
+    # Displaying again changes nothing.
+    assert (await start(market, payment))['iban'] == seen['iban']
 
     await request(market, 'POST', path + '/paid', role='developer', expected=403, json={'reference': 'VIR-1'})
     await request(market, 'POST', path + '/paid', role='admin', expected=422, json={'reference': ' x '})
@@ -266,17 +281,35 @@ async def test_contested_or_refunded_client_money_is_never_paid_out(market, huma
     async with market.db() as db:
         await db.execute(update(JobFunding).where(JobFunding.id == funding.id).values(status=state))
         await db.commit()
-    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=402,
+    # The account is not even displayed: nothing can leave for it.
+    await start(market, payment, expected=402)
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
                   json={'reference': 'VIR-1'})
     async with market.db() as db:
         assert (await db.get(PaymentRecord, payment.id)).payment_status == 'releasable'
+    assert await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed') == []
+
+
+async def test_money_contested_during_the_transfer_is_not_recorded_as_paid(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, funding, payment = await accepted_work(market)
+    await start(market, payment)
+    async with market.db() as db:
+        await db.execute(update(JobFunding).where(JobFunding.id == funding.id).values(status='disputed'))
+        await db.commit()
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=402,
+                  json={'reference': 'VIR-1'})
+    async with market.db() as db:
+        assert (await db.get(PaymentRecord, payment.id)).payment_status == 'processing'
 
 
 async def test_only_payments_handed_to_the_operator_can_be_recorded(market, human_enabled):
     _job, _funding, payment = await accepted_work(market)
-    await request(market, 'GET', f'/payments/{payment.id}/bank-transfer', role='admin', expected=409)
+    await start(market, payment, expected=409)
     await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
                   json={'reference': 'VIR-1'})
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/release', role='admin', expected=409)
     await request(market, 'POST', f'/payments/{uuid.uuid4()}/bank-transfer/paid', role='admin', expected=404,
                   json={'reference': 'VIR-1'})
 
@@ -323,6 +356,7 @@ async def test_a_refund_leaves_a_transfer_already_sent_as_paid(market, human_ena
     await worker(market)
     await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
     _job, funding, payment = await accepted_work(market)
+    await start(market, payment)
     await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', json={'reference': 'VIR-1'})
     async with market.db() as db:
         db.add(PaymentRecord(job_id=payment.job_id, client_user_id=payment.client_user_id, funding_id=funding.id,
@@ -423,7 +457,7 @@ async def test_a_worker_takes_their_bank_account_back_and_due_work_waits_again(m
     removed, = await rows(market, AuditLog, AuditLog.action == 'worker.payout_details_removed')
     assert removed.payload_json == {'country': 'FR', 'last4': '0189'}
     # Nothing can be paid on an account that is no longer on file.
-    await request(market, 'GET', f'/payments/{payment.id}/bank-transfer', role='admin', expected=409)
+    await start(market, payment, expected=409)
     await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
                   json={'reference': 'VIR-1'})
     # Deleting twice is harmless.
@@ -541,3 +575,143 @@ async def test_the_team_accepts_in_the_clients_place_while_the_delivery_waits(ma
     seen = await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='admin')
     assert seen['actions']['can_accept'] is True
     assert (await request(market, 'GET', f"/human-tasks/{t['task_id']}", role='developer'))['actions']['can_accept'] is False
+
+
+OTHER = {'holder_name': 'Camille Martin', 'iban': 'DE89 3704 0044 0532 0130 00', 'bic': None}
+
+
+async def test_once_the_account_is_displayed_no_automatic_transfer_takes_the_payment(market, human_enabled):
+    """The operator may be sending the money: the worker cannot have it sent a second way."""
+    from app.services import billing_service
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    # The worker withdraws the account and opens a hosted payout account instead.
+    await request(market, 'DELETE', '/workers/me/payout-details', role='developer')
+    async with market.db() as db:
+        db.add(StripeConnectAccount(user_id=market.users['developer'].id, account_id='acct_later',
+                                    transfers_enabled=True, payouts_enabled=True, livemode=False))
+        await db.flush()
+        await billing_service.queue_user_payouts(db, market.users['developer'].id)
+        await db.commit()
+        kept = await db.get(PaymentRecord, payment.id)
+        assert (kept.provider, kept.payment_status) == ('bank_transfer', 'processing')
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+    # The account is gone: it is not shown again, but the transfer that left can be recorded.
+    again = await start(market, payment)
+    assert again['changed'] is True and again['iban'] is None and again['destination'] == 'FR•• •••• 0189'
+    assert len(await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed')) == 1
+    paid = await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin',
+                         json={'reference': 'VIR-7'})
+    assert paid['payment_status'] == 'paid'
+    record, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_paid')
+    assert (record.payload_json['country'], record.payload_json['last4']) == ('FR', '0189')
+    assert await rows(market, BillingOperation, BillingOperation.kind == 'transfer') == []
+
+
+async def test_a_replaced_account_is_shown_only_after_the_operator_gives_the_first_transfer_up(market,
+                                                                                               human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=OTHER)
+    held = await start(market, payment)
+    assert held['changed'] is True and held['iban'] is None and held['holder_name'] is None
+    async with market.db() as db:
+        assert (await db.get(PaymentRecord, payment.id)).bank_destination == 'FR0189'
+    path = f'/payments/{payment.id}/bank-transfer/release'
+    await request(market, 'POST', path, role='developer', expected=403)
+    freed = await request(market, 'POST', path, role='admin')
+    assert freed['payment_status'] == 'releasable'
+    assert len(await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_released')) == 1
+    await request(market, 'POST', path, role='admin')  # twice is harmless
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/paid', role='admin', expected=409,
+                  json={'reference': 'VIR-1'})
+    shown = await start(market, payment)
+    assert shown['changed'] is False and shown['iban'] == 'DE89370400440532013000'
+    async with market.db() as db:
+        assert (await db.get(PaymentRecord, payment.id)).bank_destination == 'DE3000'
+
+
+async def test_a_transfer_given_up_goes_to_the_payout_account_the_worker_opened(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    await request(market, 'DELETE', '/workers/me/payout-details', role='developer')
+    async with market.db() as db:
+        db.add(StripeConnectAccount(user_id=market.users['developer'].id, account_id='acct_later',
+                                    transfers_enabled=True, payouts_enabled=True, livemode=False))
+        await db.commit()
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/release', role='admin')
+    async with market.db() as db:
+        moved = await db.get(PaymentRecord, payment.id)
+        assert (moved.provider, moved.payment_status, moved.bank_destination) == ('stripe_connect', 'releasable', None)
+    operation, = await rows(market, BillingOperation, BillingOperation.kind == 'transfer')
+    assert operation.key == f'transfer:{payment.id}'
+
+
+async def test_a_client_is_not_refunded_behind_a_transfer_under_way(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    job_id, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    refused = await market.http.post(f'/billing/jobs/{job_id}/refund', headers=market.headers['admin'])
+    assert refused.status_code == 409, refused.text
+
+
+@pytest.mark.parametrize('obstacle', ['closed_account', 'over_allocated', 'absurd_amount'])
+async def test_the_checks_of_the_automatic_transfer_apply_before_the_account_is_shown(market, human_enabled,
+                                                                                    obstacle):
+    from app.models import User
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, funding, payment = await accepted_work(market)
+    async with market.db() as db:
+        if obstacle == 'closed_account':
+            (await db.get(User, market.users['developer'].id)).is_active = False
+        else:
+            amount = 9000 if obstacle == 'over_allocated' else 10**6
+            db.add(PaymentRecord(job_id=payment.job_id, client_user_id=payment.client_user_id,
+                                 funding_id=funding.id, gross_amount=amount, platform_fee=0, net_amount=amount,
+                                 currency=payment.currency, payment_status='releasable', provider='bank_transfer'))
+        await db.commit()
+    await start(market, payment, expected=409)
+    async with market.db() as db:
+        kept = await db.get(PaymentRecord, payment.id)
+        assert (kept.payment_status, kept.bank_destination) == ('releasable', None)
+    assert await rows(market, AuditLog, AuditLog.action == 'payment.bank_details_viewed') == []
+
+
+async def test_a_worker_whose_verification_was_withdrawn_is_not_paid_before_review(market, human_enabled):
+    from app.models.human import WorkerProfile
+    t, sub = await delivered_human_work(market)
+    await funding_for(market, t['parent_job_id'])
+    async with market.db() as db:
+        await db.execute(StripeConnectAccount.__table__.delete())
+        await db.commit()
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    await request(market, 'POST', f"/submissions/{sub['id']}/reviews", expected=201,
+                  json={'submission_id': sub['id'], 'decision': 'approved'})
+    await request(market, 'POST', f"/jobs/{t['parent_job_id']}/accept")
+    payment, = await rows(market, PaymentRecord, PaymentRecord.job_id == uuid.UUID(t['parent_job_id']))
+    assert (payment.provider, payment.payment_status) == ('bank_transfer', 'releasable')
+    async with market.db() as db:
+        (await db.get(WorkerProfile, market.users['developer'].id)).verification_status = 'pending'
+        await db.commit()
+    refused = await market.http.post(f'/payments/{payment.id}/bank-transfer', headers=market.headers['admin'])
+    assert refused.status_code == 409 and 'needs review' in refused.text
+    async with market.db() as db:
+        (await db.get(WorkerProfile, market.users['developer'].id)).verification_status = 'verified'
+        await db.commit()
+    assert (await start(market, payment))['iban'] == 'FR7630006000011234567890189'
+
+
+async def test_bank_details_are_refused_rather_than_stored_without_a_real_key(market, human_enabled, monkeypatch):
+    await worker(market)
+    from app.services import vault_service
+    monkeypatch.setattr(vault_service, 'vault_available', lambda: False)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', expected=503, json=DETAILS)
+    assert await rows(market, PayoutDetails) == []

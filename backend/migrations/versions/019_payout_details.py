@@ -20,9 +20,12 @@ def upgrade():
         sa.Column("bic", sa.String(11)),
         sa.Column("created_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False),
         sa.Column("updated_at", sa.DateTime(timezone=True), server_default=sa.func.now(), nullable=False))
+    # Nullable, no default: instant, and the previous code neither reads nor writes it.
+    op.add_column("payment_records", sa.Column("bank_destination", sa.String(8), nullable=True))
 
 
 def downgrade():
     if op.get_bind().scalar(sa.text("SELECT EXISTS(SELECT 1 FROM payout_details)")):
         raise RuntimeError("Workers are paid on these accounts: export or settle before downgrade")
+    op.drop_column("payment_records", "bank_destination")
     op.drop_table("payout_details")

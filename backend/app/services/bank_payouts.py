@@ -5,6 +5,11 @@ hosted payout account receives an automatic transfer; any other worker is paid b
 operator on the bank account they declare. That account is asked for when money is due, not
 before: a worker can take a mission without it. A payment takes one route only, chosen once
 the client has accepted the work, so the same work can never be paid twice.
+
+The operator's transfer happens outside the platform, so the payment is reserved for it first:
+displaying the account moves the payment to ``processing`` and notes which account was shown.
+From then on no automatic transfer takes the payment, the client cannot be refunded behind it,
+and whatever the worker does with their bank details the record names the account really paid.
 """
 from __future__ import annotations
 
@@ -93,13 +98,20 @@ async def get(db, user_id) -> PayoutDetails | None:
     return await db.get(PayoutDetails, user_id) if user_id else None
 
 
-async def waiting(db, user_id) -> list[PaymentRecord]:
-    """Accepted work of this worker that the operator has still to pay."""
-    return list((await db.execute(
-        select(PaymentRecord).options(lazyload("*"))
-        .where(PaymentRecord.developer_user_id == user_id, PaymentRecord.provider == PROVIDER,
-               PaymentRecord.payment_status == "releasable")
-        .order_by(PaymentRecord.created_at))).scalars())
+async def waiting(db, user_id, *, lock: bool = False) -> list[PaymentRecord]:
+    """Accepted work of this worker the operator has not started to pay."""
+    query = (select(PaymentRecord).options(lazyload("*"))
+             .where(PaymentRecord.developer_user_id == user_id, PaymentRecord.provider == PROVIDER,
+                    PaymentRecord.payment_status == "releasable")
+             .order_by(PaymentRecord.created_at))
+    if lock:
+        # A payment the operator reserves at the same moment is re-read after the lock and left out.
+        query = query.with_for_update().execution_options(populate_existing=True)
+    return list((await db.execute(query)).scalars())
+
+
+def _destination(row: PayoutDetails) -> str:
+    return f"{row.iban_country}{row.iban_last4}"
 
 
 async def stripe_ready(db, user_id) -> bool:
@@ -231,7 +243,8 @@ async def back_to_account(db, user_id) -> int:
     """
     if not await stripe_ready(db, user_id) or await get(db, user_id):
         return 0
-    rows = await waiting(db, user_id)
+    # Never a payment the operator has started to pay: those are ``processing``.
+    rows = await waiting(db, user_id, lock=True)
     for payment in rows:
         payment.provider = "stripe_connect"
         await log_audit(db, actor_type="system", actor_id="bank-payouts",
@@ -270,27 +283,80 @@ async def _due(db, payment_id):
     return payment, job
 
 
+async def _payable(db, payment: PaymentRecord, job):
+    """The refusals of the automatic transfer, applied before the operator sends any money."""
+    from app.services import billing_service as billing
+    from app.services.human_workers import eligibility
+    from app.services.stripe_gateway import to_minor
+
+    # Refunded or disputed client money is never paid out; this raises 402 in those cases.
+    funding = await billing.require_execution_funding(db, job)
+    if (payment.transfer_id or job.status != "completed" or not funding
+            or funding.id != payment.funding_id):
+        raise HTTPException(409, "This payment is not due: the client must have accepted the work "
+                                 "and the payment must not be settled already")
+    user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
+    if not user or not user.is_active:
+        raise HTTPException(409, "The worker's account or bank details are missing")
+    allocations = (await db.execute(
+        select(PaymentRecord.net_amount, PaymentRecord.currency)
+        .where(PaymentRecord.funding_id == funding.id,
+               PaymentRecord.provider.in_(("stripe_connect", PROVIDER))))).all()
+    try:
+        covered = (all(currency.lower() == funding.currency for _, currency in allocations)
+                   and sum(to_minor(value, currency) for value, currency in allocations)
+                   <= funding.amount_minor)
+    except ValueError:  # an amount or a currency the payment system does not handle
+        covered = False
+    if not covered:
+        raise HTTPException(409, "Payout allocations exceed the client's confirmed payment")
+    task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
+    if task and task.human_contract_json and await eligibility(
+            db, payment.developer_user_id, task, accepting=False):
+        raise HTTPException(409, "The worker's verification, consent or profile needs review "
+                                 "before this payment")
+
+
 async def operator_view(db, payment_id, admin) -> dict:
-    """Everything the operator needs to make the transfer; each reading is recorded."""
+    """Reserve the payment for the operator's transfer and show the account to credit.
+
+    Each display is recorded. Once an account has been shown, a different or missing account is
+    not shown in its place: the operator first says whether the transfer left (``mark_paid``)
+    or not (``release``).
+    """
     payment, job = await _due(db, payment_id)
+    if payment.payment_status not in ("releasable", "processing"):
+        raise HTTPException(409, "This payment is not due: the client must have accepted the work "
+                                 "and the payment must not be settled already")
     row = await get(db, payment.developer_user_id)
+    task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
+    view = {"payment_id": str(payment.id), "status": "processing",
+            "amount": float(payment.net_amount), "currency": payment.currency,
+            "label": f"TaskMatch {str(payment.id)[:8]}",
+            "mission": (task.title if task else job.title) or "",
+            "reference": payment.provider_ref}
+    shown = payment.bank_destination if payment.payment_status == "processing" else None
+    if shown and (not row or _destination(row) != shown):
+        return {**view, "changed": True, "destination": f"{shown[:2]}•• •••• {shown[2:]}",
+                "holder_name": None, "iban": None, "bic": None, "details_updated_at": None}
     if not row:
         raise HTTPException(409, "The worker has no bank details on file")
+    await _payable(db, payment, job)
     try:
         iban = vault_service.decrypt(row.iban_encrypted)
     except Exception as exc:  # a rotated key: the worker has to type the account again
         raise HTTPException(409, "The stored bank details can no longer be read") from exc
-    task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
+    payment.payment_status = "processing"
+    payment.bank_destination = _destination(row)
+    payment.payout_error = None
+    await db.flush()
     await log_audit(db, actor_type="user", actor_id=str(admin.id),
                     action="payment.bank_details_viewed", entity_type="payment",
-                    entity_id=str(payment.id), payload={"last4": row.iban_last4})
-    return {"payment_id": str(payment.id), "status": payment.payment_status,
-            "amount": float(payment.net_amount), "currency": payment.currency,
+                    entity_id=str(payment.id),
+                    payload={"country": row.iban_country, "last4": row.iban_last4})
+    return {**view, "changed": False, "destination": masked(row),
             "holder_name": row.holder_name, "iban": iban, "bic": row.bic,
-            "details_updated_at": row.updated_at,
-            "label": f"TaskMatch {str(payment.id)[:8]}",
-            "mission": (task.title if task else job.title) or "",
-            "reference": payment.provider_ref}
+            "details_updated_at": row.updated_at}
 
 
 async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
@@ -303,16 +369,16 @@ async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
     payment, job = await _due(db, payment_id)
     if payment.payment_status == "paid" and payment.provider_ref == reference:
         return payment
-    # Refunded or disputed client money is never paid out; this raises 402 in those cases.
-    funding = await billing.require_execution_funding(db, job)
-    if (payment.payment_status != "releasable" or payment.transfer_id or job.status != "completed"
-            or not funding or funding.id != payment.funding_id):
+    shown = payment.bank_destination
+    if payment.payment_status != "processing" or not shown or payment.transfer_id:
+        # Only a payment that passed the checks and whose account was displayed can be recorded.
         raise HTTPException(409, "This payment is not due: the client must have accepted the work "
                                  "and the payment must not be settled already")
-    user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
-    row = await get(db, payment.developer_user_id)
-    if not user or not user.is_active or not row:
-        raise HTTPException(409, "The worker's account or bank details are missing")
+    # Refunded or disputed client money is never recorded as paid out; this raises 402.
+    funding = await billing.require_execution_funding(db, job)
+    if job.status != "completed" or not funding or funding.id != payment.funding_id:
+        raise HTTPException(409, "This payment is not due: the client must have accepted the work "
+                                 "and the payment must not be settled already")
     payment.payment_status = "paid"
     payment.provider_ref = reference
     payment.payout_error = None
@@ -321,10 +387,32 @@ async def mark_paid(db, payment_id, admin, reference: str) -> PaymentRecord:
                     action="payment.bank_transfer_paid", entity_type="payment",
                     entity_id=str(payment.id),
                     payload={"amount": _money(payment), "reference": reference,
-                             "country": row.iban_country, "last4": row.iban_last4})
+                             "country": shown[:2], "last4": shown[2:]})
+    user = await db.get(User, payment.developer_user_id, options=[lazyload("*")])
     task = await db.get(Task, payment.task_id, options=[lazyload("*")]) if payment.task_id else None
     await _mail(db, user, "sent", amount=_money(payment), reference=reference,
-                last4=row.iban_last4, mission=((task.title if task else job.title) or "")[:120])
+                last4=shown[2:], mission=((task.title if task else job.title) or "")[:120])
+    return payment
+
+
+async def release(db, payment_id, admin) -> PaymentRecord:
+    """The operator did not make the transfer after all: the payment waits again."""
+    from app.services import billing_service as billing
+
+    payment, _job = await _due(db, payment_id)
+    if payment.payment_status == "releasable":
+        return payment
+    if payment.payment_status != "processing":
+        raise HTTPException(409, "This payment is not due: the client must have accepted the work "
+                                 "and the payment must not be settled already")
+    payment.payment_status = "releasable"
+    payment.bank_destination = None
+    await db.flush()
+    await log_audit(db, actor_type="user", actor_id=str(admin.id),
+                    action="payment.bank_transfer_released", entity_type="payment",
+                    entity_id=str(payment.id), payload={"amount": _money(payment)})
+    # A worker who meanwhile opened a payout account and withdrew their bank details is paid there.
+    await billing.queue_user_payouts(db, payment.developer_user_id)
     return payment
 
 

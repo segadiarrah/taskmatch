@@ -80,6 +80,9 @@ class PaymentRecord(TimestampMixin, Base):
     transfer_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, unique=True)
     reversal_id: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
     payout_error: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
+    # Country and last four characters of the bank account shown to the operator who is making
+    # this transfer. Set while the transfer is under way; it is what the record of payment names.
+    bank_destination: Mapped[Optional[str]] = mapped_column(String(8), nullable=True)
 
     # -- relationships ---------------------------------------------------------
 

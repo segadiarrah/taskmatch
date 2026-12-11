@@ -580,6 +580,8 @@ test("the operator opens a disputed mission from the alert link and decides for 
   let submission = { id: "sub", status: "rejected", summary: "Corrected translation", output_json: { report: "Three errors fixed" } };
   const sent: unknown[] = [];
   let accepted = false;
+  await page.route("**/api/v1/worker-portal/admin/overview", (r) => r.fulfill({ json: {} }));
+  await page.route("**/api/v1/worker-portal/workers?**", (r) => r.fulfill({ json: { items: [], total: 0 } }));
   await page.route(`**/api/v1/human-tasks/${id}`, (r) => r.fulfill({ json: mission }));
   await page.route(`**/api/v1/tasks/${id}/submissions`, (r) => r.fulfill({ json: [submission] }));
   await page.route(`**/api/v1/tasks/${id}/reviews`, (r) => r.fulfill({ json: [] }));

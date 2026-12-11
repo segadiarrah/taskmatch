@@ -183,7 +183,7 @@ export function EarningsView({ refresh }: { refresh: number }) {
                 <p className="mt-2 text-xs text-ink-400">
                   {new Date(e.created_at).toLocaleDateString(locale)}
                 </p>
-                {e.method === "bank_transfer" && e.status === "releasable" && (
+                {e.method === "bank_transfer" && ["releasable", "processing"].includes(e.status) && (
                   <p className="mt-1 text-xs text-ink-400">{w.transferPreparing}</p>
                 )}
                 {e.method === "bank_transfer" && e.status === "paid" && (

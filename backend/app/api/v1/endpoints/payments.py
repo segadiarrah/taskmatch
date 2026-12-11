@@ -222,13 +222,13 @@ class BankTransferPaid(BaseModel):
     reference: str = Field(min_length=3, max_length=140)
 
 
-@router.get("/{payment_id}/bank-transfer", summary="Bank details for a payment the operator settles (admin)")
+@router.post("/{payment_id}/bank-transfer", summary="Start the operator's bank transfer: reserve the payment and show the account (admin)")
 async def bank_transfer_details(
     payment_id: uuid.UUID,
     current_user: User = Depends(require_role("admin")),
     db: AsyncSession = Depends(get_db, scope="function"),
 ) -> dict:
-    """Show the account to credit. Every reading is written to the audit log."""
+    """Reserve the payment and show the account to credit. Every display is written to the audit log."""
     from app.services import bank_payouts
 
     details = await bank_payouts.operator_view(db, payment_id, current_user)
@@ -247,6 +247,21 @@ async def bank_transfer_paid(
     from app.services import bank_payouts
 
     payment = await bank_payouts.mark_paid(db, payment_id, current_user, body.reference)
+    await db.commit()
+    await db.refresh(payment)
+    return _to_payment_response(payment)
+
+
+@router.post("/{payment_id}/bank-transfer/release", summary="The bank transfer was not made (admin)")
+async def bank_transfer_release(
+    payment_id: uuid.UUID,
+    current_user: User = Depends(require_role("admin")),
+    db: AsyncSession = Depends(get_db, scope="function"),
+) -> PaymentResponse:
+    """Give up a transfer that was started but not sent: the payment waits again."""
+    from app.services import bank_payouts
+
+    payment = await bank_payouts.release(db, payment_id, current_user)
     await db.commit()
     await db.refresh(payment)
     return _to_payment_response(payment)
