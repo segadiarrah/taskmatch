@@ -251,7 +251,7 @@ async def test_the_operator_reads_the_account_and_records_the_transfer(market, h
     assert view.actor_id == str(market.users['admin'].id)
     assert view.payload_json == {'country': 'FR', 'last4': '0189', 'method': 'iban'}
     reserved, = await rows(market, PaymentRecord, PaymentRecord.id == payment.id)
-    assert (reserved.payment_status, reserved.bank_destination) == ('processing', 'FR0189')
+    assert reserved.payment_status == 'processing' and reserved.bank_destination.startswith('FR0189:')
     # Displaying again changes nothing.
     assert (await start(market, payment))['iban'] == seen['iban']
 
@@ -620,7 +620,7 @@ async def test_a_replaced_account_is_shown_only_after_the_operator_gives_the_fir
     held = await start(market, payment)
     assert held['changed'] is True and held['iban'] is None and held['holder_name'] is None
     async with market.db() as db:
-        assert (await db.get(PaymentRecord, payment.id)).bank_destination == 'FR0189'
+        assert (await db.get(PaymentRecord, payment.id)).bank_destination.startswith('FR0189:')
     path = f'/payments/{payment.id}/bank-transfer/release'
     await request(market, 'POST', path, role='developer', expected=403)
     freed = await request(market, 'POST', path, role='admin')
@@ -632,7 +632,7 @@ async def test_a_replaced_account_is_shown_only_after_the_operator_gives_the_fir
     shown = await start(market, payment)
     assert shown['changed'] is False and shown['iban'] == 'DE89370400440532013000'
     async with market.db() as db:
-        assert (await db.get(PaymentRecord, payment.id)).bank_destination == 'DE3000'
+        assert (await db.get(PaymentRecord, payment.id)).bank_destination.startswith('DE3000:')
 
 
 async def test_a_transfer_given_up_goes_to_the_payout_account_the_worker_opened(market, human_enabled):
@@ -742,7 +742,7 @@ async def test_a_worker_is_paid_on_a_mobile_money_wallet(market, human_enabled):
     sent, = [m for m in await rows(market, MailOutbox, MailOutbox.kind == 'worker_payout')
              if m.payload['event'] == 'sent']
     assert sent.payload['last4'] == '7518'
-    assert payment.id and (await rows(market, PaymentRecord, PaymentRecord.id == payment.id))[0].bank_destination == 'mFR7518'
+    assert payment.id and (await rows(market, PaymentRecord, PaymentRecord.id == payment.id))[0].bank_destination.startswith('mFR7518:')
     done, = await rows(market, AuditLog, AuditLog.action == 'payment.bank_transfer_paid')
     assert (done.payload_json['method'], done.payload_json['last4']) == ('mobile_money', '7518')
 
@@ -793,3 +793,31 @@ async def test_a_worker_moves_from_a_bank_account_to_a_wallet_and_back(market, h
     back = await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
     assert back['payout_details']['method'] == 'iban' and back['payout_details']['wallet'] is None
     assert back['payout_details']['iban_masked'] == 'FR•• •••• 0189'
+
+
+async def test_another_wallet_ending_in_the_same_digits_is_another_destination(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=MOBILE)
+    _job, _funding, payment = await accepted_work(market)
+    assert (await start(market, payment))['iban'] == '+22376457518'
+    # Same service, same last four digits, another number: the operator must not pay it unawares.
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer',
+                  json={**MOBILE, 'number': '+223 66 00 75 18'})
+    seen = await start(market, payment)
+    assert seen['changed'] is True and seen['iban'] is None
+    assert seen['destination'] == 'Mobile money •••• 7518'
+    await request(market, 'POST', f'/payments/{payment.id}/bank-transfer/release', role='admin')
+    assert (await start(market, payment))['iban'] == '+22366007518'
+
+
+async def test_a_reservation_made_before_fingerprints_still_matches_its_account(market, human_enabled):
+    await worker(market)
+    await request(market, 'PUT', '/workers/me/payout-details', role='developer', json=DETAILS)
+    _job, _funding, payment = await accepted_work(market)
+    await start(market, payment)
+    async with market.db() as db:
+        row = await db.get(PaymentRecord, payment.id)
+        row.bank_destination = 'FR0189'
+        await db.commit()
+    seen = await start(market, payment)
+    assert seen['changed'] is False and seen['iban'] == 'FR7630006000011234567890189'

@@ -13,6 +13,7 @@ and whatever the worker does with their bank details the record names the accoun
 """
 from __future__ import annotations
 
+import hashlib
 import re
 from html import escape
 
@@ -145,15 +146,29 @@ async def waiting(db, user_id, *, lock: bool = False) -> list[PaymentRecord]:
 
 
 def _destination(row: PayoutDetails) -> str:
-    # A wallet is marked, so that a bank account and a wallet never look like the same destination.
-    return ("m" if row.method == "mobile_money" else "") + f"{row.iban_country}{row.iban_last4}"
+    """What was displayed to the operator: a readable head and a fingerprint of the whole entry.
+
+    The head (method mark, country, last four characters) is all the audit trail and the e-mail
+    need. The fingerprint covers the stored entry itself, whose ciphertext changes at every save:
+    any later save, even to an account ending in the same characters, is another destination.
+    """
+    head = ("m" if row.method == "mobile_money" else "") + f"{row.iban_country}{row.iban_last4}"
+    entry = "\x1f".join((row.iban_encrypted, row.holder_name, row.bic or "", row.method, row.wallet or ""))
+    return head + ":" + hashlib.sha256(entry.encode()).hexdigest()[:24]
+
+
+def _same_destination(row: PayoutDetails, shown: str) -> bool:
+    current = _destination(row)
+    # A snapshot taken before fingerprints existed only has its head to compare.
+    return current == shown if ":" in shown else current.split(":")[0] == shown
 
 
 def _snapshot(shown: str) -> tuple[str, str, str]:
     """Method, country and last four characters of a destination displayed earlier."""
-    if len(shown) == 7 and shown[0] == "m":
-        return "mobile_money", shown[1:3], shown[3:]
-    return "iban", shown[:2], shown[2:]
+    head = shown.split(":")[0]
+    if len(head) == 7 and head[0] == "m":
+        return "mobile_money", head[1:3], head[3:]
+    return "iban", head[:2], head[2:]
 
 
 def _snapshot_masked(shown: str) -> str:
@@ -397,7 +412,7 @@ async def operator_view(db, payment_id, admin) -> dict:
             "mission": (task.title if task else job.title) or "",
             "reference": payment.provider_ref}
     shown = payment.bank_destination if payment.payment_status == "processing" else None
-    if shown and (not row or _destination(row) != shown):
+    if shown and (not row or not _same_destination(row, shown)):
         return {**view, "changed": True, "destination": _snapshot_masked(shown),
                 "holder_name": None, "iban": None, "bic": None, "details_updated_at": None,
                 "method": None, "wallet": None}
